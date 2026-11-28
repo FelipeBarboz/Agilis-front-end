@@ -308,7 +308,8 @@ export async function getMyBookings(): Promise<MyBookingItemDTO[]> {
 
 /**
  * 5. Histórico de agendamentos com filtros e métricas:
- * GET /api/v1/bookings/history?role=CLIENT&statusFilter=TODOS
+ * GET /api/v1/bookings/history?role=CLIENT&status=TODOS
+ * Nota: o backend aceita o parâmetro "status" (não "statusFilter")
  */
 export async function getBookingHistory(params: {
   role: "CLIENT" | "PROVIDER";
@@ -316,8 +317,9 @@ export async function getBookingHistory(params: {
 }): Promise<BookingHistoryResponse> {
   const query = new URLSearchParams();
   query.set("role", params.role);
+  // Backend usa "status" como nome do parâmetro (não "statusFilter")
   if (params.statusFilter) {
-    query.set("statusFilter", params.statusFilter);
+    query.set("status", params.statusFilter);
   }
 
   return await api<BookingHistoryResponse>(`/api/v1/bookings/history?${query.toString()}`);
