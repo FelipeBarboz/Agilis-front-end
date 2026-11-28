@@ -61,13 +61,29 @@ export function ServiceScheduleForm({ serviceId }: ServiceScheduleFormProps) {
   const [service, setService] = useState<Service | null>(null);
   const [isLoadingService, setIsLoadingService] = useState<boolean>(true);
 
+  const serviceCache = useMemo(() => new Map<string, Service>(), []);
+  const serviceCacheKey = useMemo(
+    () => `${serviceId}::${companyFromParams}`,
+    [serviceId, companyFromParams]
+  );
+
   useEffect(() => {
+    const cached = serviceCache.get(serviceCacheKey);
+    if (cached) {
+      setService(cached);
+      setIsLoadingService(false);
+      return;
+    }
+
     let isCancelled = false;
     setIsLoadingService(true);
 
     getServiceById(serviceId, companyFromParams)
       .then((data) => {
         if (!isCancelled) {
+          if (data) {
+            serviceCache.set(serviceCacheKey, data);
+          }
           setService(data ?? null);
           setIsLoadingService(false);
         }
@@ -83,11 +99,20 @@ export function ServiceScheduleForm({ serviceId }: ServiceScheduleFormProps) {
     return () => {
       isCancelled = true;
     };
-  }, [serviceId, companyFromParams]);
+  }, [serviceId, companyFromParams, serviceCache, serviceCacheKey]);
 
-  const initialPrice = Number(searchParams.get("price")) || (service?.price.inicial ?? 150);
-  const initialPackage = searchParams.get("package") ?? (service?.packages[0]?.label ?? "Padrão");
-  const storeId = searchParams.get("storeId") ?? (service?.storeId ?? "");
+  const initialPrice = useMemo(
+    () => Number(searchParams.get("price")) || (service?.price.inicial ?? 150),
+    [searchParams, service?.price.inicial]
+  );
+  const initialPackage = useMemo(
+    () => searchParams.get("package") ?? (service?.packages[0]?.label ?? "Padrão"),
+    [searchParams, service?.packages]
+  );
+  const storeId = useMemo(
+    () => searchParams.get("storeId") ?? (service?.storeId ?? ""),
+    [searchParams, service?.storeId]
+  );
 
   const tomorrow = new Date();
   tomorrow.setDate(tomorrow.getDate() + 1);
