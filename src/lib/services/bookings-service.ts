@@ -412,7 +412,7 @@ export async function completeBooking(id: string): Promise<void> {
 
 /**
  * 11a. Declara atraso para agendamentos do dia (loja):
- * POST /api/v1/bookings/delays
+ * POST /api/v1/stores/{storeId}/delays
  */
 export async function declareDelay(
   payload: DeclareDelayPayload
@@ -435,10 +435,13 @@ export async function declareDelay(
     formattedPayload.reason = null;
   }
 
-  return await api<DeclareDelayResponse>("/api/v1/bookings/delays", {
-    method: "POST",
-    body: JSON.stringify(formattedPayload),
-  });
+  return await api<DeclareDelayResponse>(
+    `/api/v1/stores/${encodeURIComponent(payload.storeId)}/delays`,
+    {
+      method: "POST",
+      body: JSON.stringify(formattedPayload),
+    }
+  );
 }
 
 /**
@@ -451,27 +454,27 @@ export async function getPendingDelays(): Promise<PendingDelayItem[]> {
 
 /**
  * 11c. Cliente responde ao aviso de atraso:
- * POST /api/v1/bookings/delays/{delayId}/respond
+ * PATCH /api/v1/bookings/delays/{delayId}/respond
  */
 export async function respondToDelay(
   delayId: string,
   action: DelayAction
 ): Promise<void> {
   await api(`/api/v1/bookings/delays/${encodeURIComponent(delayId)}/respond`, {
-    method: "POST",
-    body: JSON.stringify({ action }),
+    method: "PATCH",
+    body: JSON.stringify({ delayId, action }),
   });
 }
 
 /**
- * 12. Solicita reembolso por problema após serviço concluído (cliente):
- * POST /api/v1/bookings/{id}/refund-request
+ * 12. Reporta um problema / solicita reembolso após serviço concluído (cliente):
+ * POST /api/v1/bookings/{bookingId}/report-issue
  */
 export async function requestRefund(
   bookingId: string,
   description: string
 ): Promise<void> {
-  await api(`/api/v1/bookings/${encodeURIComponent(bookingId)}/refund-request`, {
+  await api(`/api/v1/bookings/${encodeURIComponent(bookingId)}/report-issue`, {
     method: "POST",
     body: JSON.stringify({ description }),
   });
