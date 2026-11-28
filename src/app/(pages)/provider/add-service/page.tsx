@@ -99,6 +99,11 @@ function AddServiceForm() {
   const [success, setSuccess] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  // Warnings visuais (não bloqueiam envio, exceto onde obrigatório)
+  const [showPriceError, setShowPriceError] = useState(false);
+  const [showDurationWarn, setShowDurationWarn] = useState(false);
+  const [showNameWarn, setShowNameWarn] = useState(false);
+
   // Carrega lojas do usuário
   useEffect(() => {
     let isMounted = true;
@@ -245,21 +250,30 @@ function AddServiceForm() {
     e.preventDefault();
     setErrorMessage(null);
 
-    // Validações
+    // Validação: nome obrigatório
     if (!name.trim()) {
-      setErrorMessage("Por favor, preencha o nome do serviço.");
+      setShowNameWarn(true);
+      if (!duration) setShowDurationWarn(true);
+      if (parsePriceToNumber(price) <= 0) setShowPriceError(true);
       return;
     }
 
+    // Validação: valor obrigatório (inclusive valor de referência para QUOTE)
     const numericPrice = parsePriceToNumber(price);
-    if (priceType !== "QUOTE" && numericPrice <= 0) {
-      setErrorMessage("Por favor, informe um valor válido para o serviço.");
+    if (numericPrice <= 0) {
+      setShowPriceError(true);
+      if (!duration) setShowDurationWarn(true);
       return;
     }
 
     if (!selectedStoreId) {
       setErrorMessage("Nenhuma loja selecionada. Cadastre ou selecione uma loja primeiro.");
       return;
+    }
+
+    // Aviso não-bloqueante: duração não informada
+    if (!duration) {
+      setShowDurationWarn(true);
     }
 
     try {
@@ -392,23 +406,39 @@ function AddServiceForm() {
             name={name}
             description={description}
             category={category}
-            onNameChange={setName}
+            onNameChange={(val) => {
+              setName(val);
+              if (val.trim()) setShowNameWarn(false);
+            }}
             onDescriptionChange={setDescription}
             onCategoryChange={setCategory}
+            nameError={showNameWarn}
           />
 
           <ServicePricingCard
             priceType={priceType}
-            price={price}
             duration={duration}
-            onPriceTypeChange={setPriceType}
-            onPriceChange={setPrice}
-            onDurationChange={setDuration}
+            onPriceTypeChange={(type) => {
+              setPriceType(type);
+              setShowPriceError(false);
+            }}
+            onDurationChange={(val) => {
+              setDuration(val);
+              setShowDurationWarn(false);
+            }}
+            durationError={showDurationWarn}
           />
 
           <ServicePriceTiersCard
+            priceType={priceType}
+            price={price}
             tiers={priceTiers}
+            onPriceChange={(val) => {
+              setPrice(val);
+              setShowPriceError(false);
+            }}
             onChange={setPriceTiers}
+            priceError={showPriceError}
           />
 
           <ServiceCoverageAreasCard
@@ -428,6 +458,18 @@ function AddServiceForm() {
             isSubmitting={isSubmitting}
             submittingLabel="Publicando serviço e imagens..."
             success={success}
+            warningMessage={(() => {
+              const missing: string[] = [];
+              if (!name.trim()) missing.push("Nome do serviço");
+              if (parsePriceToNumber(price) <= 0) {
+                missing.push(
+                  priceType === "QUOTE" ? "Valor de referência" : "Valor do serviço"
+                );
+              }
+              if (!duration) missing.push("Duração estimada");
+              if (missing.length === 0) return null;
+              return `Informações essenciais pendentes: ${missing.join(", ")}.`;
+            })()}
             errorMessage={errorMessage}
             onCancel={() => router.back()}
           />

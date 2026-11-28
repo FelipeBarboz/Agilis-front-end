@@ -95,6 +95,9 @@ export default function EditServicePage() {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [success, setSuccess] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [showNameWarn, setShowNameWarn] = useState(false);
+  const [showPriceError, setShowPriceError] = useState(false);
+  const [showDurationWarn, setShowDurationWarn] = useState(false);
 
   // 1. Resolve storeId e carrega o serviço + imagens
   useEffect(() => {
@@ -243,12 +246,22 @@ export default function EditServicePage() {
     setErrorMessage(null);
 
     if (!name.trim()) {
+      setShowNameWarn(true);
       setErrorMessage("Por favor, preencha o nome do serviço.");
       return;
     }
-    if (!price.trim()) {
-      setErrorMessage("Por favor, informe o valor do serviço.");
+    const numericPrice = parsePriceString(price);
+    if (numericPrice <= 0) {
+      setShowPriceError(true);
+      setErrorMessage(
+        priceType === "QUOTE"
+          ? "Informe um valor de referência para o serviço A combinar."
+          : "Por favor, informe o valor do serviço."
+      );
       return;
+    }
+    if (!duration) {
+      setShowDurationWarn(true);
     }
     if (!storeId) {
       setErrorMessage("Loja não identificada. Recarregue a página.");
@@ -449,23 +462,39 @@ export default function EditServicePage() {
             name={name}
             description={description}
             category={category}
-            onNameChange={setName}
+            onNameChange={(val) => {
+              setName(val);
+              if (val.trim()) setShowNameWarn(false);
+            }}
             onDescriptionChange={setDescription}
             onCategoryChange={setCategory}
+            nameError={showNameWarn}
           />
 
           <ServicePricingCard
             priceType={priceType}
-            price={price}
             duration={duration}
-            onPriceTypeChange={setPriceType}
-            onPriceChange={setPrice}
-            onDurationChange={setDuration}
+            onPriceTypeChange={(type) => {
+              setPriceType(type);
+              setShowPriceError(false);
+            }}
+            onDurationChange={(val) => {
+              setDuration(val);
+              setShowDurationWarn(false);
+            }}
+            durationError={showDurationWarn}
           />
 
           <ServicePriceTiersCard
+            priceType={priceType}
+            price={price}
             tiers={priceTiers}
+            onPriceChange={(val) => {
+              setPrice(val);
+              setShowPriceError(false);
+            }}
             onChange={setPriceTiers}
+            priceError={showPriceError}
           />
 
           <ServiceCoverageAreasCard

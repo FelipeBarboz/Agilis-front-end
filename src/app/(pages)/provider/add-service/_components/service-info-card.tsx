@@ -27,6 +27,7 @@ interface ServiceInfoCardProps {
   onNameChange: (value: string) => void;
   onDescriptionChange: (value: string) => void;
   onCategoryChange?: (value: string) => void;
+  nameError?: boolean;
 }
 
 export function ServiceInfoCard({
@@ -36,6 +37,7 @@ export function ServiceInfoCard({
   onNameChange,
   onDescriptionChange,
   onCategoryChange,
+  nameError,
 }: ServiceInfoCardProps) {
   return (
     <div className="flex flex-col gap-6 rounded-3xl border border-border bg-card p-5 shadow-sm sm:p-8">
@@ -64,8 +66,17 @@ export function ServiceInfoCard({
             value={name}
             onChange={(e) => onNameChange(e.target.value)}
             placeholder="Ex: Limpeza de piscina, Manutenção preventiva..."
-            className="h-11 rounded-xl"
+            className={`h-11 rounded-xl ${
+              nameError
+                ? "border-red-400 focus:border-red-400 focus:ring-red-400/20"
+                : ""
+            }`}
           />
+          {nameError && (
+            <p className="text-[11px] text-red-500 font-medium">
+              ⚠ O nome do serviço é obrigatório.
+            </p>
+          )}
         </div>
 
         {/* Categoria do Serviço */}
