@@ -258,6 +258,37 @@ export function useServicesFilter() {
     }
   }, [search, category, appliedFilters]);
 
+  // Cache em memória via useMemo para armazenar consultas de serviços já realizadas
+  const servicesQueryCache = useMemo(
+    () =>
+      new Map<
+        string,
+        { items: Service[]; totalElements: number; totalPages: number }
+      >(),
+    []
+  );
+
+  const servicesQueryParams = useMemo(
+    () => ({
+      search,
+      q: search,
+      category,
+      state: appliedFilters.state,
+      city: appliedFilters.city,
+      minPrice: appliedFilters.minPrice,
+      maxPrice: appliedFilters.maxPrice,
+      rating: appliedFilters.rating,
+      page: Math.max(0, page - 1),
+      size: 15,
+    }),
+    [search, category, appliedFilters, page]
+  );
+
+  const servicesQueryKey = useMemo(
+    () => JSON.stringify(servicesQueryParams),
+    [servicesQueryParams]
+  );
+
   // Busca dados reais de serviços na API (/api/v1/services/search)
   useEffect(() => {
     if (appliedFilters.type === "lojas") {
@@ -268,6 +299,16 @@ export function useServicesFilter() {
       return;
     }
 
+    const cached = servicesQueryCache.get(servicesQueryKey);
+    if (cached) {
+      setServices(cached.items);
+      setTotalElements(cached.totalElements);
+      setTotalPages(cached.totalPages);
+      setIsServicesLoading(false);
+      setError(null);
+      return;
+    }
+
     let isCancelled = false;
     setIsServicesLoading(true);
     setError(null);
@@ -275,28 +316,24 @@ export function useServicesFilter() {
     const timer = setTimeout(() => {
       void (async () => {
         try {
-          const response = await fetchServicesSearch({
-            search,
-            q: search,
-            category,
-            state: appliedFilters.state,
-            city: appliedFilters.city,
-            minPrice: appliedFilters.minPrice,
-            maxPrice: appliedFilters.maxPrice,
-            rating: appliedFilters.rating,
-            page: Math.max(0, page - 1),
-            size: 15,
-          });
+          const response = await fetchServicesSearch(servicesQueryParams);
 
           if (!isCancelled) {
             const mapped = response.items.map(normalizeSearchItemToService);
-            setServices(mapped);
             const total = response.totalElements ?? mapped.length;
-            setTotalElements(total);
             const totalP =
               response.totalPages && response.totalPages > 0
                 ? response.totalPages
                 : Math.max(1, Math.ceil(total / 15));
+
+            servicesQueryCache.set(servicesQueryKey, {
+              items: mapped,
+              totalElements: total,
+              totalPages: totalP,
+            });
+
+            setServices(mapped);
+            setTotalElements(total);
             setTotalPages(totalP);
             setIsServicesLoading(false);
           }
@@ -314,7 +351,7 @@ export function useServicesFilter() {
       isCancelled = true;
       clearTimeout(timer);
     };
-  }, [search, category, appliedFilters, page]);
+  }, [appliedFilters.type, servicesQueryCache, servicesQueryKey, servicesQueryParams]);
 
   // Busca lojas reais na API (/api/v1/stores/search)
   useEffect(() => {
@@ -421,19 +458,25 @@ export function useServicesFilter() {
     };
   }, [search, category, appliedFilters]);
 
-  const isLoading =
-    appliedFilters.type === "lojas"
-      ? isStoresLoading
-      : appliedFilters.type === "servicos"
-        ? isServicesLoading
-        : isServicesLoading || isStoresLoading;
+  const isLoading = useMemo(
+    () =>
+      appliedFilters.type === "lojas"
+        ? isStoresLoading
+        : appliedFilters.type === "servicos"
+          ? isServicesLoading
+          : isServicesLoading || isStoresLoading,
+    [appliedFilters.type, isStoresLoading, isServicesLoading]
+  );
 
-  const totalResults =
-    appliedFilters.type === "lojas"
-      ? stores.length
-      : appliedFilters.type === "servicos"
-        ? totalElements
-        : totalElements + stores.length;
+  const totalResults = useMemo(
+    () =>
+      appliedFilters.type === "lojas"
+        ? stores.length
+        : appliedFilters.type === "servicos"
+          ? totalElements
+          : totalElements + stores.length,
+    [appliedFilters.type, stores.length, totalElements]
+  );
 
   return {
     search,

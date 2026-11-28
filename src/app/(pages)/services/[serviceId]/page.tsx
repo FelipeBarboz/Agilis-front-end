@@ -1,7 +1,7 @@
 "use client";
 
 import { useParams, useSearchParams } from "next/navigation";
-import { useState, useEffect, Suspense } from "react";
+import { useState, useEffect, useMemo, Suspense } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { type Service } from "@/lib/mocks/services";
@@ -29,7 +29,24 @@ function ServiceDetailContent() {
   const [selectedPrice, setSelectedPrice] = useState<number>(0);
   const [selectedPackage, setSelectedPackage] = useState<string>("");
 
+  const serviceCache = useMemo(() => new Map<string, Service>(), []);
+  const storeServicesCache = useMemo(() => new Map<string, Service[]>(), []);
+
+  const serviceCacheKey = useMemo(
+    () => `${serviceId}::${companyParam}::${storeIdParam}`,
+    [serviceId, companyParam, storeIdParam]
+  );
+
   useEffect(() => {
+    const cachedService = serviceCache.get(serviceCacheKey);
+    if (cachedService) {
+      setService(cachedService);
+      setSelectedPrice(cachedService.price.inicial);
+      setSelectedPackage(cachedService.packages[0]?.label ?? "Padrão");
+      setIsLoading(false);
+      return;
+    }
+
     let isCancelled = false;
     setIsLoading(true);
 
@@ -50,6 +67,7 @@ function ServiceDetailContent() {
             console.warn("[Services] Erro ao carregar avaliações reais:", reviewErr);
           }
 
+          serviceCache.set(serviceCacheKey, data);
           setService(data);
           setSelectedPrice(data.price.inicial);
           setSelectedPackage(data.packages[0]?.label ?? "Padrão");
@@ -67,17 +85,24 @@ function ServiceDetailContent() {
     return () => {
       isCancelled = true;
     };
-  }, [serviceId, companyParam, storeIdParam]);
+  }, [serviceId, companyParam, storeIdParam, serviceCache, serviceCacheKey]);
 
   // Carrega os serviços associados a esta loja (GET /api/v1/services/store/{storeId})
   useEffect(() => {
     const targetStoreId = storeIdParam || service?.storeId;
     if (!targetStoreId) return;
 
+    const cachedStoreServices = storeServicesCache.get(targetStoreId);
+    if (cachedStoreServices) {
+      setStoreServices(cachedStoreServices);
+      return;
+    }
+
     let isCancelled = false;
     getServicesByStoreId(targetStoreId, companyParam || service?.company)
       .then((items) => {
         if (!isCancelled) {
+          storeServicesCache.set(targetStoreId, items);
           setStoreServices(items);
         }
       })
@@ -88,7 +113,16 @@ function ServiceDetailContent() {
     return () => {
       isCancelled = true;
     };
-  }, [storeIdParam, service?.storeId, service?.company, companyParam]);
+  }, [storeIdParam, service?.storeId, service?.company, companyParam, storeServicesCache]);
+
+  const effectiveStoreId = useMemo(
+    () => storeIdParam || service?.storeId || "store-super-pinturas",
+    [storeIdParam, service?.storeId]
+  );
+  const effectiveCompany = useMemo(
+    () => companyParam || service?.company || "",
+    [companyParam, service?.company]
+  );
 
   if (isLoading) {
     return (
@@ -122,9 +156,6 @@ function ServiceDetailContent() {
       </main>
     );
   }
-
-  const effectiveStoreId = storeIdParam || service.storeId || "store-super-pinturas";
-  const effectiveCompany = companyParam || service.company;
 
   return (
     <main className="relative flex flex-1 flex-col gap-6 bg-muted p-4 pt-14 sm:p-6 sm:pt-14 lg:p-8 lg:pt-8">
