@@ -33,18 +33,13 @@ import { ServicePriceTiersCard } from "./_components/service-price-tiers-card";
 import { ServiceCoverageAreasCard } from "./_components/service-coverage-areas-card";
 import { ServiceAdditionalPhotos } from "./_components/service-additional-photos";
 import { ServiceFormActions } from "./_components/service-form-actions";
+import { parseDurationMinutes } from "./_lib/duration";
 
 function parsePriceToNumber(priceStr: string): number {
   if (!priceStr) return 0;
   const digits = priceStr.replace(/\D/g, "");
   if (!digits) return 0;
   return Number(digits) / 100;
-}
-
-function parseDurationMinutes(durationStr: string): number {
-  if (!durationStr || durationStr === "custom") return 0;
-  const num = parseInt(durationStr, 10);
-  return isNaN(num) ? 0 : num;
 }
 
 function readFileAsDataUrl(file: File): Promise<string> {
@@ -271,9 +266,10 @@ function AddServiceForm() {
       return;
     }
 
-    // Aviso não-bloqueante: duração não informada
-    if (!duration) {
+    const durationMinutes = parseDurationMinutes(duration);
+    if (durationMinutes <= 0) {
       setShowDurationWarn(true);
+      return;
     }
 
     try {
@@ -301,7 +297,7 @@ function AddServiceForm() {
         description: description.trim(),
         price: numericPrice,
         priceType,
-        durationMinutes: parseDurationMinutes(duration),
+        durationMinutes,
         category: category.trim().toUpperCase(),
       };
 
@@ -466,7 +462,8 @@ function AddServiceForm() {
                   priceType === "QUOTE" ? "Valor de referência" : "Valor do serviço"
                 );
               }
-              if (!duration) missing.push("Duração estimada");
+              if (parseDurationMinutes(duration) <= 0)
+                missing.push("Duração estimada");
               if (missing.length === 0) return null;
               return `Informações essenciais pendentes: ${missing.join(", ")}.`;
             })()}

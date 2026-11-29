@@ -1,4 +1,5 @@
 import { ChevronDown, Clock } from "lucide-react";
+import { DURATION_OPTIONS } from "../_lib/duration";
 
 export type PriceType = "FIXED" | "HOURLY" | "QUOTE";
 
@@ -90,20 +91,17 @@ export function ServicePricingCard({
               }`}
             >
               <option value="">Selecione uma duração</option>
-              <option value="30">30 minutos</option>
-              <option value="60">1 hora</option>
-              <option value="90">1 hora e 30 minutos</option>
-              <option value="120">2 horas</option>
-              <option value="180">3 horas</option>
-              <option value="240">4 horas</option>
-              <option value="480">Diária (8 horas)</option>
-              <option value="custom">A combinar / Personalizada</option>
+              {DURATION_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
             </select>
             <ChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
           </div>
           {durationError && (
             <p className="text-[11px] text-amber-600 font-medium">
-              ⚠ Recomendado informar uma duração estimada para o cliente.
+              ⚠ Selecione uma duração estimada para o cliente.
             </p>
           )}
         </div>
