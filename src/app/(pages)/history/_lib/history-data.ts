@@ -83,12 +83,41 @@ export function prepareHistory(
   const visibleRich: BookingHistoryResponse | null = rich
     ? {
         ...rich,
-        items: rich.items.filter((item) => !pending.has(item.bookingId)),
+        items: (Array.isArray(rich.items) ? rich.items : []).filter(
+          (item) => !pending.has(item.bookingId)
+        ),
       }
     : null;
   const visibleFallback = fallbackEntries.filter((entry) => !pending.has(entry.id));
   const merged = mergeHistorySources(visibleRich, visibleFallback);
   return { entries: merged.entries, counts: countsFromEntries(merged.entries) };
+}
+
+function errorMessageOf(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  if (error && typeof error === "object") {
+    const record = error as Record<string, unknown>;
+    const message = record.message ?? record.errorMessage;
+    if (typeof message === "string") return message;
+  }
+  return "";
+}
+
+/**
+ * 404 (ou corpo vazio) de "sem registros" não é falha de carregamento.
+ * O backend devolve 400 com essa mensagem quando não há agendamento válido
+ * para listar; 5xx e falhas de rede continuam sendo erro real.
+ */
+export function isHistoryEmptyResponse(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const status = (error as { status?: unknown }).status;
+  if (status === 404) return true;
+  return (
+    status === 400 &&
+    errorMessageOf(error)
+      .toLowerCase()
+      .includes("the scheduled date must be in the future")
+  );
 }
 
 export function historyLoadFailed({

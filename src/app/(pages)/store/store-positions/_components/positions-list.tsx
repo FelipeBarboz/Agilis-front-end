@@ -263,6 +263,7 @@ export function PositionsList() {
         isOpen={inviteModalOpen}
         onClose={() => setInviteModalOpen(false)}
         position={selectedPosition}
+        storeId={storeId}
       />
     </div>
   );

@@ -1,4 +1,5 @@
 import { api } from "@/lib/api";
+import { withSingleNetworkRetry } from "@/lib/network/request-failures";
 import { supabase } from "@/lib/supabase";
 import { getStoredUser } from "@/lib/auth/token-storage";
 import { type Store } from "@/lib/mocks/stores";
@@ -103,9 +104,24 @@ export interface MyStore {
  * GET /api/v1/stores/my
  * Retorna as lojas associadas ao usuário logado (proprietário ou funcionário)
  */
+let myStoresInFlight: Promise<MyStore[]> | null = null;
+
 export async function getMyStores(): Promise<MyStore[]> {
-  const data = await api<MyStore[]>("/api/v1/stores/my");
-  return Array.isArray(data) ? data : [];
+  // Requisições simultâneas (sidebar, lista de cargos, modal) compartilham a mesma chamada.
+  if (myStoresInFlight) return myStoresInFlight;
+
+  myStoresInFlight = (async () => {
+    const data = await withSingleNetworkRetry(() =>
+      api<MyStore[]>("/api/v1/stores/my")
+    );
+    return Array.isArray(data) ? data : [];
+  })();
+
+  try {
+    return await myStoresInFlight;
+  } finally {
+    myStoresInFlight = null;
+  }
 }
 
 /**

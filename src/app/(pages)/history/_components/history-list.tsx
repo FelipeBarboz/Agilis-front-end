@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 
 interface HistoryListProps {
   entries: HistoryEntry[];
+  isEmptyAll?: boolean;
   favorites: Set<string>;
   reviewedIds?: Set<string>;
   onToggleFavorite: (id: string) => void;
@@ -43,6 +44,7 @@ function groupByMonth(entries: HistoryEntry[]) {
 
 export function HistoryList({
   entries,
+  isEmptyAll = false,
   favorites,
   reviewedIds,
   onToggleFavorite,
@@ -60,11 +62,15 @@ export function HistoryList({
         <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-muted text-muted-foreground mb-4 shadow-xs">
           <Clock className="h-8 w-8" />
         </div>
-        <h3 className="text-base font-semibold text-foreground">Nenhum registro encontrado</h3>
+        <h3 className="text-base font-semibold text-foreground">
+          {isEmptyAll ? "Nenhum serviço no histórico" : "Nenhum registro encontrado"}
+        </h3>
         <p className="mt-1 max-w-sm text-xs text-muted-foreground">
-          Nenhum serviço corresponde ao filtro selecionado no momento.
+          {isEmptyAll
+            ? "Você ainda não tem nenhum serviço no histórico."
+            : "Nenhum serviço corresponde ao filtro selecionado no momento."}
         </p>
-        {onClearFilter && (
+        {!isEmptyAll && onClearFilter && (
           <Button
             variant="outline"
             size="sm"

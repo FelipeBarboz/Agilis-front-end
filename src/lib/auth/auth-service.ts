@@ -1,5 +1,6 @@
 import { supabase } from "@/lib/supabase";
 import { api, ApiError } from "@/lib/api";
+import { withSingleNetworkRetry } from "@/lib/network/request-failures";
 import { createStore as createStoreApi, type CreateStorePayload } from "@/lib/services/stores-service";
 import { safeRedirectPath, trustedAuthState } from "./auth-fallbacks";
 import {
@@ -252,7 +253,7 @@ export async function registerClientProfile(
  * Salva no localStorage e cookies para garantir que a sessão fique persistida.
  * Se a API remota estiver indisponível, utiliza os dados em cache ou metadados do Supabase.
  */
-export async function getCurrentUserProfile(): Promise<UserProfile> {
+async function fetchCurrentUserProfile(): Promise<UserProfile> {
   let token = getStoredToken();
   let sessionUser = null;
 
@@ -267,7 +268,12 @@ export async function getCurrentUserProfile(): Promise<UserProfile> {
   // 1. Tenta buscar no endpoint oficial da API: GET /api/v1/users/me
   if (token) {
     try {
-      const apiProfile = await api<UserProfile>("/api/v1/users/me");
+      // Falha transitória de /users/me não pode apagar a sessão nem deslogar.
+      const apiProfile = await withSingleNetworkRetry(() =>
+        api<UserProfile>("/api/v1/users/me", undefined, {
+          preserveSessionOnError: true,
+        })
+      );
       if (apiProfile && (apiProfile.id || apiProfile.email)) {
         const fullProfile: UserProfile = {
           id: apiProfile.id || sessionUser?.id || "user",
@@ -337,6 +343,20 @@ export async function getCurrentUserProfile(): Promise<UserProfile> {
   }
 
   return fallbackProfile;
+}
+
+let profileInFlight: Promise<UserProfile> | null = null;
+
+/** initAuth e onAuthStateChange(INITIAL_SESSION) compartilham a mesma chamada. */
+export async function getCurrentUserProfile(): Promise<UserProfile> {
+  if (profileInFlight) return profileInFlight;
+
+  profileInFlight = fetchCurrentUserProfile();
+  try {
+    return await profileInFlight;
+  } finally {
+    profileInFlight = null;
+  }
 }
 
 /**
