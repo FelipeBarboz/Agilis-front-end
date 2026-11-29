@@ -67,7 +67,7 @@ export function getStoredToken(): string | null {
       }
 
       if (raw.startsWith("{") || raw.startsWith("[")) {
-        const parsed = JSON.parse(raw);
+        const parsed = JSON.parse(raw) as unknown;
         if (typeof parsed === "object" && parsed !== null && "access_token" in parsed) {
           const accessToken = (parsed as { access_token?: unknown }).access_token;
           if (typeof accessToken === "string") return accessToken;
@@ -86,7 +86,7 @@ export function getStoredToken(): string | null {
       if (key && (key.startsWith("sb-") || key.includes("supabase.auth.token"))) {
         const item = localStorage.getItem(key);
         if (item) {
-          const parsed = JSON.parse(item);
+          const parsed = JSON.parse(item) as { access_token?: unknown };
           if (parsed && typeof parsed.access_token === "string") {
             return parsed.access_token;
           }
@@ -110,9 +110,9 @@ export function getStoredUser(): StoredUserProfile | null {
       const parsed = JSON.parse(local) as Record<string, unknown>;
       if (parsed && (parsed.id || parsed.email)) {
         return {
-          id: String(parsed.id || "user"),
-          name: String(parsed.name || "Usuário"),
-          email: String(parsed.email || ""),
+          id: typeof parsed.id === "string" && parsed.id ? parsed.id : "user",
+          name: typeof parsed.name === "string" && parsed.name ? parsed.name : "Usuário",
+          email: typeof parsed.email === "string" ? parsed.email : "",
           phone: typeof parsed.phone === "string" ? parsed.phone : null,
           cpf: typeof parsed.cpf === "string" ? parsed.cpf : null,
           avatarUrl: typeof parsed.avatarUrl === "string" ? parsed.avatarUrl : null,
@@ -129,9 +129,9 @@ export function getStoredUser(): StoredUserProfile | null {
       const parsed = JSON.parse(decodeURIComponent(cookieMatch[1])) as Record<string, unknown>;
       if (parsed && (parsed.id || parsed.email)) {
         return {
-          id: String(parsed.id || "user"),
-          name: String(parsed.name || "Usuário"),
-          email: String(parsed.email || ""),
+          id: typeof parsed.id === "string" && parsed.id ? parsed.id : "user",
+          name: typeof parsed.name === "string" && parsed.name ? parsed.name : "Usuário",
+          email: typeof parsed.email === "string" ? parsed.email : "",
           phone: typeof parsed.phone === "string" ? parsed.phone : null,
           cpf: typeof parsed.cpf === "string" ? parsed.cpf : null,
           avatarUrl: typeof parsed.avatarUrl === "string" ? parsed.avatarUrl : null,

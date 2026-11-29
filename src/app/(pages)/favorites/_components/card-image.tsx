@@ -36,7 +36,7 @@ export function CardImage({ imageUrl, name, onToggleFavorite }: CardImageProps) 
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          onToggleFavorite();
+          void onToggleFavorite();
         }}
         aria-label="Remover dos favoritos"
         className="absolute right-3 top-3 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/90 shadow-xs backdrop-blur-sm transition-all hover:scale-110 hover:bg-white"

@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
-import { mockStores, type Store } from "@/lib/mocks/stores";
+import { type Store } from "@/lib/mocks/stores";
 import type { Filters, EntityType } from "../_components/filters/filter-panel";
 import { DEFAULT_FILTERS } from "../_components/filters/default-filters";
 import {
@@ -400,45 +400,8 @@ export function useServicesFilter() {
               setIsStoresLoading(false);
             }
           } else {
-            // Se a busca na API não retornar lojas, usa fallback filtrado de mockStores
-            const fallback = mockStores.filter((st) => {
-              const matchesSearch =
-                search === "" ||
-                st.name.toLowerCase().includes(search.toLowerCase()) ||
-                st.category.toLowerCase().includes(search.toLowerCase()) ||
-                st.about?.description?.toLowerCase().includes(search.toLowerCase());
-
-              const matchesCategory =
-                category === "todos" ||
-                st.category.toLowerCase().includes(category.toLowerCase());
-
-              const matchesRating =
-                appliedFilters.rating === 0 || st.rating >= appliedFilters.rating;
-
-              const matchesState =
-                appliedFilters.state === "" ||
-                st.about?.address?.state?.toLowerCase() ===
-                  appliedFilters.state.toLowerCase();
-
-              const matchesCity =
-                appliedFilters.city === "" ||
-                Boolean(
-                  st.about?.address?.city
-                    ?.toLowerCase()
-                    .includes(appliedFilters.city.toLowerCase())
-                );
-
-              return (
-                matchesSearch &&
-                matchesCategory &&
-                matchesRating &&
-                matchesState &&
-                matchesCity
-              );
-            });
-
             if (!isCancelled) {
-              setStores(fallback);
+              setStores([]);
               setIsStoresLoading(false);
             }
           }

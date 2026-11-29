@@ -26,7 +26,7 @@ export function useFaqs() {
       }
     }
 
-    load();
+    void load();
 
     return () => {
       isMounted = false;

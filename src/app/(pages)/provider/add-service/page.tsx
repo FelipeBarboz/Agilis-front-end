@@ -55,7 +55,8 @@ function readFileAsDataUrl(file: File): Promise<string> {
         reject(new Error("Falha ao ler arquivo"));
       }
     };
-    reader.onerror = () => reject(reader.error);
+    reader.onerror = () =>
+      reject(reader.error ?? new Error("Falha ao ler arquivo"));
     reader.readAsDataURL(file);
   });
 }

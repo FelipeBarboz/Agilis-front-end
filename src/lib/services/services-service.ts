@@ -456,7 +456,7 @@ export interface CreateServicePayload {
   title: string;
   description: string;
   price: number;
-  priceType: "FIXED" | "HOURLY" | "QUOTE" | "VARIABLE" | string;
+  priceType: "FIXED" | "HOURLY" | "QUOTE" | "VARIABLE" | (string & {});
   durationMinutes: number;
   category: string;
 }

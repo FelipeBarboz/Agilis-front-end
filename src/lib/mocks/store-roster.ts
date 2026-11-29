@@ -96,7 +96,7 @@ export function getStoreTeamFromStorage(storeId?: string): StoreTeamMember[] {
       localStorage.setItem(key, JSON.stringify(MOCK_STORE_TEAM));
       return MOCK_STORE_TEAM;
     }
-    return JSON.parse(raw);
+    return JSON.parse(raw) as StoreTeamMember[];
   } catch {
     return MOCK_STORE_TEAM;
   }

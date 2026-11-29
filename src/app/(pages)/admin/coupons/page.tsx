@@ -1,11 +1,34 @@
 "use client";
 
+import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ShieldAlert } from "lucide-react";
 import { CouponsManagementCard } from "@/components/coupons/coupons-management-card";
+import { useAuth } from "@/lib/auth/auth-context";
 
 export default function AdminCouponsPage() {
   const router = useRouter();
+  const { user, isLoading } = useAuth();
+
+  const isPlatformAdmin =
+    user?.role === "platform_admin" || user?.role === "ADMIN";
+
+  useEffect(() => {
+    if (!isLoading && !isPlatformAdmin) {
+      router.replace("/home");
+    }
+  }, [isLoading, isPlatformAdmin, router]);
+
+  if (isLoading || !isPlatformAdmin) {
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center bg-muted px-4 py-20 text-center">
+        <ShieldAlert className="mb-3 h-10 w-10 text-muted-foreground" />
+        <p className="text-sm text-muted-foreground">
+          {isLoading ? "Verificando permissões..." : "Acesso restrito a administradores."}
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="relative flex flex-1 flex-col bg-muted pb-20">

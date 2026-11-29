@@ -66,7 +66,12 @@ export function AttendanceAddressFields({
         setIsSearchingCep(true);
         const res = await fetch(`https://viacep.com.br/ws/${clean}/json/`);
         if (res.ok) {
-          const data = await res.json();
+          const data = (await res.json()) as {
+            erro?: boolean;
+            logradouro?: string;
+            localidade?: string;
+            uf?: string;
+          };
           if (!data.erro) {
             if (data.logradouro) onStreetChange(data.logradouro);
             if (data.localidade) onCityChange(data.localidade);

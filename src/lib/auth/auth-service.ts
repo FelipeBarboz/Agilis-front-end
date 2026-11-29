@@ -89,8 +89,8 @@ export function checkJwtAlgorithm(token: string): string | null {
       typeof window !== "undefined" && typeof window.atob === "function"
         ? window.atob(base64)
         : Buffer.from(base64, "base64").toString("utf-8");
-    const decoded = JSON.parse(decodedStr);
-    return (decoded.alg as string) ?? null;
+    const decoded = JSON.parse(decodedStr) as { alg?: string };
+    return decoded.alg ?? null;
   } catch {
     return null;
   }
@@ -423,7 +423,9 @@ export async function updateUserProfile(
  * Cria uma nova loja / prestador:
  * POST /api/v1/stores
  */
-export async function createStore(storeData: CreateStorePayload | unknown): Promise<unknown> {
+export async function createStore(
+  storeData: CreateStorePayload | Record<string, unknown>
+): Promise<unknown> {
   return await createStoreApi(storeData as CreateStorePayload);
 }
 

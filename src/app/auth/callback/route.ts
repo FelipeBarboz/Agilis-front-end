@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { safeRedirectPath } from "@/lib/auth/auth-fallbacks";
 
 function getOrigin(request: NextRequest): string {
   const forwardedHost = request.headers.get("x-forwarded-host");
@@ -33,7 +34,7 @@ export async function GET(request: NextRequest) {
   const code = searchParams.get("code");
   const error = searchParams.get("error");
   const errorDescription = searchParams.get("error_description");
-  const redirectPath = searchParams.get("redirect") ?? "/home";
+  const redirectPath = safeRedirectPath(searchParams.get("redirect"));
 
   // OAuth retornou um erro vindo do provider
   if (error) {

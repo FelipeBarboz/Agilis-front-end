@@ -38,9 +38,27 @@ function isProtectedRoute(pathname: string): boolean {
   });
 }
 
+function isTokenUsable(token: string | null | undefined): token is string {
+  if (!token) return false;
+  const parts = token.split(".");
+  if (parts.length !== 3) return false;
+  try {
+    const base64 = parts[1]!.replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "=");
+    const payload = JSON.parse(atob(padded)) as { exp?: number };
+    if (typeof payload.exp === "number" && payload.exp * 1000 <= Date.now()) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
-  const token = readSessionToken(request.cookies.getAll());
+  const rawToken = readSessionToken(request.cookies.getAll());
+  const token = isTokenUsable(rawToken) ? rawToken : null;
 
   if (isProtectedRoute(pathname)) {
     if (!token) {

@@ -42,7 +42,7 @@ export interface CreateBookingResponse {
   scheduledAt: string;
   notes?: string | null;
   paymentMethod?: string | null;
-  status: BookingStatus | string;
+  status: BookingStatus | (string & {});
   discountAmount?: number | null;
   finalPrice: number;
 
@@ -62,7 +62,7 @@ export interface BookingDetailDTO {
   clientId: string;
   serviceId: string;
   scheduledAt: string;
-  status: BookingStatus | string;
+  status: BookingStatus | (string & {});
   serviceTitle?: string;
 }
 
@@ -79,7 +79,7 @@ export interface BookingDetailActions {
 
 export interface BookingDetailResponse {
   bookingId: string;
-  status: DisplayStatus | BookingStatus | string;
+  status: DisplayStatus | BookingStatus | (string & {});
   serviceTitle: string;
   category: string;
   thumbnailUrl?: string | null;
@@ -90,7 +90,7 @@ export interface BookingDetailResponse {
   address?: string | null;
   serviceFee: number;
   total: number;
-  paymentMethod?: PaymentMethod | string | null;
+  paymentMethod?: PaymentMethod | (string & {}) | null;
   notes?: string | null;
   storeName: string;
   clientName: string;
@@ -103,7 +103,7 @@ export interface MyBookingItemDTO {
   clientId: string;
   serviceId: string;
   scheduledAt: string;
-  status: BookingStatus | string;
+  status: BookingStatus | (string & {});
   serviceTitle?: string;
 }
 
@@ -112,7 +112,7 @@ export interface BookingHistoryItem {
   bookingId: string;
   serviceTitle: string;
   thumbnailUrl?: string | null;
-  status: DisplayStatus | string;
+  status: DisplayStatus | (string & {});
   otherPartyName: string;
   category: string;
   date: string;
@@ -141,7 +141,7 @@ export interface StoreBookingItemDTO {
   serviceId: string;
   serviceTitle: string;
   scheduledAt: string;
-  status: BookingStatus | string;
+  status: BookingStatus | (string & {});
 }
 
 // 7. Visão Geral Diária da Loja (GET /api/v1/bookings/store/{storeId}/overview)
@@ -172,7 +172,7 @@ export interface StoreBookingOverviewItem {
       };
   durationMinutes: number;
   address?: string | null;
-  status: BookingStatus | string;
+  status: BookingStatus | (string & {});
 }
 
 export interface StoreBookingsOverviewDTO {
@@ -204,7 +204,7 @@ export interface ServiceBookingItemDTO {
   clientId: string;
   serviceId: string;
   scheduledAt: string;
-  status: BookingStatus | string;
+  status: BookingStatus | (string & {});
 }
 
 // 11. Atrasos (Delays)
@@ -313,7 +313,7 @@ export async function getMyBookings(): Promise<MyBookingItemDTO[]> {
  */
 export async function getBookingHistory(params: {
   role: "CLIENT" | "PROVIDER";
-  statusFilter?: "TODOS" | "AGENDADO" | "EM_ANDAMENTO" | "CONCLUIDO" | "CANCELADO" | string;
+  statusFilter?: "TODOS" | "AGENDADO" | "EM_ANDAMENTO" | "CONCLUIDO" | "CANCELADO" | (string & {});
 }): Promise<BookingHistoryResponse> {
   const query = new URLSearchParams();
   query.set("role", params.role);
