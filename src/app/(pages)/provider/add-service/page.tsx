@@ -33,7 +33,10 @@ import { ServicePriceTiersCard } from "./_components/service-price-tiers-card";
 import { ServiceCoverageAreasCard } from "./_components/service-coverage-areas-card";
 import { ServiceAdditionalPhotos } from "./_components/service-additional-photos";
 import { ServiceFormActions } from "./_components/service-form-actions";
-import { parseDurationMinutes } from "./_lib/duration";
+import {
+  durationMinutesForSubmit,
+  parseDurationMinutes,
+} from "./_lib/duration";
 
 function parsePriceToNumber(priceStr: string): number {
   if (!priceStr) return 0;
@@ -266,8 +269,8 @@ function AddServiceForm() {
       return;
     }
 
-    const durationMinutes = parseDurationMinutes(duration);
-    if (durationMinutes <= 0) {
+    const durationMinutes = durationMinutesForSubmit(duration);
+    if (durationMinutes === null) {
       setShowDurationWarn(true);
       return;
     }

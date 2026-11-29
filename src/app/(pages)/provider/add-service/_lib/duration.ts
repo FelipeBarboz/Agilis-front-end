@@ -12,3 +12,8 @@ export function parseDurationMinutes(duration: string): number {
   const minutes = Number(duration);
   return Number.isInteger(minutes) && minutes > 0 ? minutes : 0;
 }
+
+export function durationMinutesForSubmit(duration: string): number | null {
+  const minutes = parseDurationMinutes(duration);
+  return minutes > 0 ? minutes : null;
+}

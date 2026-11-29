@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -8,6 +14,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import {
   DURATION_OPTIONS,
+  durationMinutesForSubmit,
   parseDurationMinutes,
 } from "../src/app/(pages)/provider/add-service/_lib/duration.ts";
 
@@ -29,6 +36,18 @@ void test("duration options exclude the custom value", () => {
     DURATION_OPTIONS.map((option) => option.value),
     ["30", "60", "90", "120", "180", "240", "480"],
   );
+});
+
+void test("submit gate accepts preset durations", () => {
+  assert.equal(durationMinutesForSubmit("30"), 30);
+  assert.equal(durationMinutesForSubmit("480"), 480);
+});
+
+void test("submit gate rejects durations that would be sent as zero", () => {
+  assert.equal(durationMinutesForSubmit(""), null);
+  assert.equal(durationMinutesForSubmit("custom"), null);
+  assert.equal(durationMinutesForSubmit("abc"), null);
+  assert.equal(durationMinutesForSubmit("0"), null);
 });
 
 void test("duration selector does not render a custom option", async () => {
@@ -60,6 +79,7 @@ void test("duration selector does not render a custom option", async () => {
       import.meta.url,
     ),
   );
+  mkdirSync(workspaceDir, { recursive: true });
   const tempDir = mkdtempSync(join(workspaceDir, "render-"));
   try {
     const componentFile = join(tempDir, "service-pricing-card.mjs");
