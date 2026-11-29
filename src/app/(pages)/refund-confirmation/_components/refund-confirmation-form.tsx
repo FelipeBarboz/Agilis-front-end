@@ -19,12 +19,12 @@ import { ActionButtons } from "./action-buttons";
 import { SuccessCard } from "./success-card";
 import {
   cancelBooking,
-  getBookingById,
   getBookingDetail,
   requestRefund,
 } from "@/lib/services/bookings-service";
-import { getServiceById } from "@/lib/services/services-service";
 import { mapBookingDetailToHistoryEntry } from "@/lib/utils/booking-detail-mapper";
+import { bookingLoadError, visibleBooking } from "@/lib/utils/booking-access";
+import { defaultRefundReason } from "@/lib/booking/refund-reason";
 import type { HistoryEntry } from "@/types/history";
 
 const currencyFormatter = new Intl.NumberFormat("pt-BR", {
@@ -52,73 +52,15 @@ export function RefundConfirmationForm() {
     async function loadBookingDetails() {
       setIsLoading(true);
       try {
-        try {
-          const detail = await getBookingDetail(id!);
-          if (!isCancelled && detail) {
-            setEntry(mapBookingDetailToHistoryEntry(detail));
-            setIsLoading(false);
-            return;
-          }
-        } catch {
-          // Tenta fallback via getBookingById
-        }
-
-        const b = await getBookingById(id!);
-        if (!isCancelled && b) {
-          let serviceTitle = b.serviceTitle ?? "Serviço";
-          let companyName = "Prestador Agilis";
-          let imageUrl =
-            "https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=800";
-          let price = 0;
-          let category = "Geral";
-
-          if (b.serviceId) {
-            try {
-              const s = await getServiceById(b.serviceId);
-              if (s) {
-                serviceTitle = s.title;
-                companyName = s.company ?? companyName;
-                imageUrl = s.images[0]?.url ?? imageUrl;
-                price = s.price.inicial ?? price;
-                category = s.category ?? category;
-              }
-            } catch {
-              // Mantém dados básicos
-            }
-          }
-
-          const dateObj = new Date(b.scheduledAt);
-          const timeStr = !isNaN(dateObj.getTime())
-            ? dateObj.toLocaleTimeString("pt-BR", {
-                hour: "2-digit",
-                minute: "2-digit",
-              })
-            : "14:00";
-          const formattedDate = !isNaN(dateObj.getTime())
-            ? dateObj.toLocaleDateString("pt-BR")
-            : b.scheduledAt;
-
-          setEntry({
-            id: b.bookingId,
-            serviceName: serviceTitle,
-            imageUrl,
-            counterpartName: companyName,
-            counterpartRole: "prestador",
-            date: formattedDate,
-            time: timeStr,
-            price,
-            bookingFee: 0,
-            status: b.status.toUpperCase().includes("COMPLET")
-              ? "concluido"
-              : b.status.toUpperCase().includes("CANCEL")
-              ? "cancelado"
-              : "agendado",
-            category,
-          });
+        // Somente /detail valida o dono do agendamento.
+        const detail = await getBookingDetail(id!);
+        const allowed = visibleBooking({ detail });
+        if (!isCancelled && allowed) {
+          setEntry(mapBookingDetailToHistoryEntry(allowed));
         }
       } catch (err) {
         console.warn(
-          "[RefundConfirmation] Erro ao buscar agendamento pelo ID:",
+          "[RefundConfirmation] Agendamento indisponível ou sem acesso:",
           err
         );
       } finally {
@@ -137,11 +79,15 @@ export function RefundConfirmationForm() {
 
   const isCompleted = entry?.status === "concluido";
 
-  const [selectedReason, setSelectedReason] = useState<string>(
-    () =>
-      (isCompleted ? COMPLETED_REFUND_REASONS[0] : CANCELLATION_REASONS[0]) ??
-      ""
+  const [selectedReason, setSelectedReason] = useState<string>(() =>
+    defaultRefundReason(false, CANCELLATION_REASONS, COMPLETED_REFUND_REASONS)
   );
+
+  useEffect(() => {
+    setSelectedReason(
+      defaultRefundReason(isCompleted, CANCELLATION_REASONS, COMPLETED_REFUND_REASONS)
+    );
+  }, [isCompleted]);
   const [comments, setComments] = useState("");
   const [isSuccess, setIsSuccess] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -204,7 +150,7 @@ export function RefundConfirmationForm() {
       <div className="w-full max-w-2xl rounded-2xl border border-border bg-background p-8 text-center space-y-4">
         <AlertCircle className="mx-auto size-8 text-muted-foreground" />
         <p className="text-base font-semibold text-foreground">
-          Agendamento não encontrado
+          {bookingLoadError(false)}
         </p>
         <p className="text-sm text-muted-foreground">
           Selecione um agendamento válido no seu histórico para cancelar ou

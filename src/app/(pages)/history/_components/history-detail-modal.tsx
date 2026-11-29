@@ -85,7 +85,9 @@ export function HistoryDetailModal({
   if (!entry) return null;
 
   const dateObj = new Date(detail?.date ?? entry.date);
-  const formattedDate = fullDateFormatter.format(dateObj);
+  const formattedDate = Number.isNaN(dateObj.getTime())
+    ? "Data indisponível"
+    : fullDateFormatter.format(dateObj);
   const capitalizedDate = formattedDate.charAt(0).toUpperCase() + formattedDate.slice(1);
 
   const bookingFee = detail?.serviceFee ?? entry.bookingFee ?? 5;

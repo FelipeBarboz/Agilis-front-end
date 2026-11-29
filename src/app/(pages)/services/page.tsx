@@ -21,6 +21,7 @@ function ServicesContent() {
     page,
     totalPages,
     setPage,
+    error,
   } = useServicesFilter();
 
   return (
@@ -36,6 +37,22 @@ function ServicesContent() {
           onClearFilters={clearFilters}
           totalResults={totalResults}
         />
+
+        {error && !isLoading && (
+          <div
+            role="alert"
+            className="flex flex-col items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive sm:flex-row sm:items-center sm:justify-between"
+          >
+            <span>{error}</span>
+            <button
+              type="button"
+              onClick={() => setAppliedFilters({ ...appliedFilters })}
+              className="rounded-md border border-destructive/40 px-3 py-1 font-medium hover:bg-destructive/10"
+            >
+              Tentar novamente
+            </button>
+          </div>
+        )}
 
         <ServicesResults
           filterType={appliedFilters.type}

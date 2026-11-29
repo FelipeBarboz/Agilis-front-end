@@ -1,6 +1,7 @@
 import { supabase } from "@/lib/supabase";
 import { api, ApiError } from "@/lib/api";
 import { createStore as createStoreApi, type CreateStorePayload } from "@/lib/services/stores-service";
+import { safeRedirectPath, trustedAuthState } from "./auth-fallbacks";
 import {
   getStoredToken,
   getStoredUser,
@@ -17,6 +18,7 @@ export {
   clearStoredSession,
   AUTH_COOKIE_NAME,
   AUTH_USER_COOKIE_NAME,
+  trustedAuthState,
 };
 
 export interface UserProfile {
@@ -469,8 +471,9 @@ export async function signInWithGoogle(redirectPath?: string) {
 
   redirectOrigin = redirectOrigin.replace(/\/$/, "");
 
+  const safePath = redirectPath ? safeRedirectPath(redirectPath) : null;
   const redirectTo = `${redirectOrigin}/auth/callback${
-    redirectPath ? `?redirect=${encodeURIComponent(redirectPath)}` : ""
+    safePath ? `?redirect=${encodeURIComponent(safePath)}` : ""
   }`;
 
   const { data, error } = await supabase.auth.signInWithOAuth({

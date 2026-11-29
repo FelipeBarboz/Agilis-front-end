@@ -5,14 +5,20 @@ import { useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ProviderDeleteAccountModal } from "./provider-delete-account-modal";
+import { useAuth } from "@/lib/auth/auth-context";
+import { exitAccount } from "@/lib/auth/account-exit";
 
 export function ProviderDeleteAccountCard() {
   const router = useRouter();
+  const { logout } = useAuth();
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
 
-  const handleConfirmDelete = () => {
+  const handleConfirmDelete = async () => {
     setIsDeleteModalOpen(false);
-    router.push("/login");
+    await exitAccount({
+      logout,
+      navigate: () => router.push("/login"),
+    });
   };
 
   return (
@@ -23,17 +29,16 @@ export function ProviderDeleteAccountCard() {
             <Trash2 className="size-5" />
           </div>
           <div>
-            <h2 className="text-lg font-bold">Excluir Conta</h2>
+            <h2 className="text-lg font-bold">Encerrar Sessão</h2>
             <p className="text-xs sm:text-sm text-muted-foreground">
-              Encerramento permanente do seu perfil e loja profissional no Agilis
+              Sair da sua conta profissional neste dispositivo
             </p>
           </div>
         </div>
 
         <p className="text-xs text-muted-foreground">
-          Ao excluir sua conta, todos os seus dados comerciais, fotos de serviços,
-          histórico de atendimentos e avaliações serão apagados permanentemente.
-          Esta ação não poderá ser desfeita.
+          A exclusão permanente do cadastro ainda não está disponível. Esta ação
+          apenas encerra a sessão: sua loja e seus dados permanecem salvos.
         </p>
 
         <div className="flex justify-end pt-1">
@@ -43,7 +48,7 @@ export function ProviderDeleteAccountCard() {
             onClick={() => setIsDeleteModalOpen(true)}
             className="rounded-xl text-xs font-bold px-4 py-2 cursor-pointer shadow-xs"
           >
-            Excluir minha conta
+            Encerrar sessão
           </Button>
         </div>
       </div>

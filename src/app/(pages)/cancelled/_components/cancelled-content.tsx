@@ -13,6 +13,9 @@ import {
   mapRefundStatusToTracker,
 } from "@/lib/utils/booking-detail-mapper";
 import type { HistoryEntry } from "@/types/history";
+import { useAuth } from "@/lib/auth/auth-context";
+import { getMyStores } from "@/lib/services/stores-service";
+import { resolveChatRole } from "@/lib/utils/chat-role";
 import { CancelledServiceCard } from "./cancelled-service-card";
 import { RefundTracker } from "./refund-tracker";
 import { CancellationDetailsCard } from "./cancellation-details-card";
@@ -25,6 +28,7 @@ const currencyFormatter = new Intl.NumberFormat("pt-BR", {
 
 export function CancelledContent() {
   const searchParams = useSearchParams();
+  const { user } = useAuth();
   const id = searchParams.get("id");
 
   const [entry, setEntry] = useState<HistoryEntry | null>(null);
@@ -43,8 +47,13 @@ export function CancelledContent() {
         let targetId = id;
 
         if (!targetId) {
+          const stores = await getMyStores().catch(() => []);
+          const role = resolveChatRole({
+            hasStoreMembership: stores.length > 0,
+            userRole: user?.role,
+          });
           const history = await getBookingHistory({
-            role: "CLIENT",
+            role,
             statusFilter: "CANCELADO",
           });
           targetId = history.items?.[0]?.bookingId ?? null;
@@ -80,7 +89,7 @@ export function CancelledContent() {
     return () => {
       isMounted = false;
     };
-  }, [id]);
+  }, [id, user?.role]);
 
   if (isLoading) {
     return (

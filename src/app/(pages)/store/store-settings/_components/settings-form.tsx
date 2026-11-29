@@ -37,6 +37,7 @@ export function SettingsForm() {
   const [category, setCategory] = useState("");
   const [region, setRegion] = useState("");
   const [storeSlug, setStoreSlug] = useState("");
+  const [description, setDescription] = useState("");
 
   // Logo da loja
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
@@ -99,6 +100,7 @@ export function SettingsForm() {
             }
           }
           if (data.profileImgUrl) setLogoPreview(data.profileImgUrl);
+          if (data.description) setDescription(data.description);
         }
 
         const primaryUnit = units[0];
@@ -175,7 +177,7 @@ export function SettingsForm() {
         requesterId,
         storeId: currentStoreId,
         storeName: storeName.trim(),
-        description: "",
+        description,
         slug: storeSlug.trim(),
         profileImgUrl: logoPreview ?? "",
       });

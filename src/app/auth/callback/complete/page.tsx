@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { api } from "@/lib/api";
 import { saveStoredSession, type StoredUserProfile } from "@/lib/auth/token-storage";
+import { safeRedirectPath } from "@/lib/auth/auth-fallbacks";
 import { Loader2 } from "lucide-react";
 
 /**
@@ -65,7 +66,7 @@ function CallbackCompleteInner() {
         // Sincroniza sessão nos storages client-side (localStorage + cookies)
         saveStoredSession(session.access_token, initialProfile);
 
-        const redirectUrl = searchParams.get("redirect") ?? "/home";
+        const redirectUrl = safeRedirectPath(searchParams.get("redirect"));
         const hasCpf = Boolean(currentUser.user_metadata?.cpf);
 
         // Verifica se o perfil já existe no backend

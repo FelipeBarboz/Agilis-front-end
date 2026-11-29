@@ -26,7 +26,7 @@ import { Button } from "@/components/ui/button";
 import { ServicesList } from "./_components/services-list";
 import { EditStoreProfileModal } from "./_components/edit-store-profile-modal";
 import {
-  getRoleDefinition,
+  resolveStoreAccess,
   type PermissionId,
 } from "@/lib/constants/store-roles";
 import {
@@ -47,13 +47,15 @@ function StoreProfileContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   
-  const isEmployeeParam = searchParams.get("asEmployee") === "true";
   const storeIdParam = searchParams.get("storeId");
-  const positionTitleParam = searchParams.get("positionTitle");
 
-  const [isEmployee, setIsEmployee] = useState(isEmployeeParam);
-  const [positionTitle, setPositionTitle] = useState(positionTitleParam || "Funcionário");
-  const [permissions, setPermissions] = useState<PermissionId[]>(["manage_appointments"]);
+  // Fail closed até a associação com a loja ser carregada.
+  const [isEmployee, setIsEmployee] = useState(true);
+  const [positionTitle, setPositionTitle] = useState("Funcionário");
+  const [permissions, setPermissions] = useState<PermissionId[]>([
+    "manage_appointments",
+    "access_chats",
+  ]);
   const [todaySchedule, setTodaySchedule] = useState<DailyScheduleEmployee[]>([]);
   const [todayAppointments, setTodayAppointments] = useState<
     Array<{ id: string; client: string; service: string; date: string; time: string }>
@@ -188,29 +190,24 @@ function StoreProfileContent() {
   }, [storeIdParam]);
 
   useEffect(() => {
-    if (!isEmployeeParam) return;
-    setIsEmployee(true);
-    if (positionTitleParam) setPositionTitle(positionTitleParam);
-
     let isMounted = true;
+
     getMyStores()
       .then((stores) => {
         if (!isMounted) return;
-        const found = stores.find((s) => s.storeId === storeIdParam);
-        if (found) {
-          const roleDef = getRoleDefinition(found.role);
-          setPermissions(roleDef.permissions);
-          setPositionTitle(roleDef.title);
-        }
+        const access = resolveStoreAccess(stores, storeIdParam);
+        setIsEmployee(access.isEmployee);
+        setPermissions(access.permissions);
+        setPositionTitle(access.positionTitle);
       })
       .catch(() => {
-        // Mantém fallback padrão de permissões
+        // Permanece com permissões restritas.
       });
 
     return () => {
       isMounted = false;
     };
-  }, [isEmployeeParam, storeIdParam, positionTitleParam]);
+  }, [storeIdParam]);
 
   const canManageSettings = !isEmployee || permissions.includes("store_settings");
   const canManageAppointments = !isEmployee || permissions.includes("manage_appointments");

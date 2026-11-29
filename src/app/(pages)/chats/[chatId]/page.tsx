@@ -37,6 +37,7 @@ import { fetchServiceById } from "@/lib/services/services-service";
 import { getStoreMembers } from "@/lib/services/store-members-service";
 import { getStoredUser } from "@/lib/auth/token-storage";
 import { api } from "@/lib/api";
+import { visibleBooking } from "@/lib/utils/booking-access";
 
 function formatMsgTime(isoDate?: string): string {
   if (!isoDate) return "";
@@ -113,7 +114,9 @@ export default function ChatDetailPage() {
       const msgs = msgsRes.status === "fulfilled" ? msgsRes.value : [];
       const negs = negsRes.status === "fulfilled" ? negsRes.value : [];
 
-      if (!detail && !simple) {
+      // /bookings/{id} não checa dono: só libera a tela se /detail autorizou.
+      const allowed = visibleBooking({ detail });
+      if (!allowed) {
         setNotFound(true);
         return;
       }
@@ -121,7 +124,7 @@ export default function ChatDetailPage() {
       setRawMessages(msgs);
       setNegotiations(negs);
 
-      const rawStatus = detail?.status ?? simple?.status ?? "PENDING";
+      const rawStatus = detail?.status ?? "PENDING";
       const upperStatus = String(rawStatus).toUpperCase();
       const isFinished =
         upperStatus === "CONCLUIDO" ||

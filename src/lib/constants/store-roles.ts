@@ -89,6 +89,34 @@ export const STORE_ROLES: RoleDefinition[] = [
   },
 ];
 
+export interface StoreAccess {
+  isEmployee: boolean;
+  permissions: PermissionId[];
+  positionTitle: string;
+}
+
+/** Acesso é derivado da associação da loja, nunca de query string. */
+export function resolveStoreAccess(
+  stores: readonly { storeId: string; role: string }[],
+  storeId: string | null | undefined
+): StoreAccess {
+  const found = stores.find((store) => store.storeId === storeId);
+  if (!found) {
+    return {
+      isEmployee: true,
+      permissions: ["manage_appointments", "access_chats"],
+      positionTitle: "Funcionário",
+    };
+  }
+
+  const role = getRoleDefinition(found.role);
+  return {
+    isEmployee: role.apiRole === "EMPLOYEE",
+    permissions: role.permissions,
+    positionTitle: role.title,
+  };
+}
+
 /** Retorna a definição de cargo para um role do backend */
 export function getRoleDefinition(
   apiRole: string

@@ -25,7 +25,7 @@ export function ProviderDeleteAccountModal({
   };
 
   const handleConfirm = () => {
-    if (deleteConfirmation === "EXCLUIR") {
+    if (deleteConfirmation === "SAIR") {
       setDeleteConfirmation("");
       onConfirm();
     }
@@ -39,21 +39,21 @@ export function ProviderDeleteAccountModal({
             <AlertTriangle className="size-5" />
           </div>
           <div>
-            <h4 className="text-base font-bold">Tem certeza que deseja excluir?</h4>
-            <p className="text-xs text-muted-foreground">Esta ação é irreversível.</p>
+            <h4 className="text-base font-bold">Encerrar sessão?</h4>
+            <p className="text-xs text-muted-foreground">Sua loja e seus dados permanecem salvos.</p>
           </div>
         </div>
 
         <p className="text-xs text-muted-foreground">
-          Para confirmar a exclusão da sua conta profissional, digite{" "}
-          <strong className="text-foreground">EXCLUIR</strong> no campo abaixo:
+          Para confirmar, digite{" "}
+          <strong className="text-foreground">SAIR</strong> no campo abaixo:
         </p>
 
         <input
           type="text"
           value={deleteConfirmation}
           onChange={(e) => setDeleteConfirmation(e.target.value)}
-          placeholder="Digite EXCLUIR"
+          placeholder="Digite SAIR"
           className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-destructive/20 font-bold"
         />
 
@@ -69,11 +69,11 @@ export function ProviderDeleteAccountModal({
           <Button
             type="button"
             variant="destructive"
-            disabled={deleteConfirmation !== "EXCLUIR"}
+            disabled={deleteConfirmation !== "SAIR"}
             onClick={handleConfirm}
             className="rounded-xl text-xs font-bold cursor-pointer disabled:opacity-40"
           >
-            Confirmar Exclusão
+            Confirmar Saída
           </Button>
         </div>
       </div>

@@ -1,5 +1,6 @@
 import { supabase } from "./supabase";
-import { getStoredToken } from "./auth/token-storage";
+import { getStoredToken, clearStoredSession } from "./auth/token-storage";
+import { resolveAuthToken, shouldClearSessionOnStatus } from "./auth/auth-fallbacks";
 
 export class ApiError extends Error {
   status: number;
@@ -77,13 +78,12 @@ function extractErrorDetails(
 }
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
-  let token: string | undefined | null = getStoredToken();
-  if (!token) {
-    try {
-      const { data } = await supabase.auth.getSession();
-      token = data.session?.access_token;
-    } catch {}
-  }
+  let sessionToken: string | null = null;
+  try {
+    const { data } = await supabase.auth.getSession();
+    sessionToken = data.session?.access_token ?? null;
+  } catch {}
+  const token = resolveAuthToken(getStoredToken(), sessionToken);
   const anonKey =
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
     process.env.SUPABASE_ANON_KEY ??
@@ -113,6 +113,10 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   });
 
   if (!res.ok) {
+    if (shouldClearSessionOnStatus(res.status)) {
+      clearStoredSession();
+    }
+
     let errorMessage = defaultStatusMessage(res.status, res.statusText);
     let errorData: unknown = undefined;
 

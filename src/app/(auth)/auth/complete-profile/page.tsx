@@ -17,6 +17,7 @@ import {
   formatPhone,
 } from "@/lib/auth/auth-service";
 import { saveStoredSession } from "@/lib/auth/token-storage";
+import { safeRedirectPath } from "@/lib/auth/auth-fallbacks";
 import { useAuth } from "@/lib/auth/auth-context";
 import { Loader2 } from "lucide-react";
 
@@ -124,8 +125,7 @@ function CompleteProfileInner() {
       }
 
       await refreshUserProfile();
-      const redirectUrl = searchParams.get("redirect") ?? "/home";
-      router.push(redirectUrl);
+      router.push(safeRedirectPath(searchParams.get("redirect")));
       router.refresh();
     } catch (err: unknown) {
       console.error("[CompleteProfile] Erro ao cadastrar perfil:", err);

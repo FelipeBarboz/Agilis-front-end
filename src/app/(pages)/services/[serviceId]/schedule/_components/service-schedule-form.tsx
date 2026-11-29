@@ -27,6 +27,7 @@ import {
 import { getAuthenticatedUserId } from "@/lib/services/stores-service";
 import { useAddresses } from "@/hooks/use-addresses";
 import { useAuth } from "@/lib/auth/auth-context";
+import { resolveScheduleSelection } from "@/lib/booking/schedule-flow";
 import { Calendar } from "@/components/ui/calendar";
 
 const AVAILABLE_TIMES = [
@@ -119,7 +120,7 @@ export function ServiceScheduleForm({ serviceId }: ServiceScheduleFormProps) {
   tomorrow.setHours(0, 0, 0, 0);
 
   const [selectedDate, setSelectedDate] = useState<Date>(tomorrow);
-  const [selectedTime, setSelectedTime] = useState<string>("14:00");
+  const [selectedTime, setSelectedTime] = useState<string>(AVAILABLE_TIMES[0]!);
   const [selectedAddressId, setSelectedAddressId] = useState<string>("");
   const [notes, setNotes] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -128,6 +129,7 @@ export function ServiceScheduleForm({ serviceId }: ServiceScheduleFormProps) {
 
   // Disponibilidade dinâmica
   const [dynamicSlots, setDynamicSlots] = useState<string[]>([]);
+  const [availabilityFailed, setAvailabilityFailed] = useState(false);
   const [canChooseEmployee, setCanChooseEmployee] = useState(false);
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>("");
 
@@ -141,17 +143,13 @@ export function ServiceScheduleForm({ serviceId }: ServiceScheduleFormProps) {
     getServiceAvailability(serviceId, dateStr, selectedEmployeeId || undefined)
       .then((res: ServiceAvailabilityResponse) => {
         if (!isCancelled && res) {
-          if (Array.isArray(res.availableSlots) && res.availableSlots.length > 0) {
-            const normalizedSlots = res.availableSlots
-              .map((slot) => slot.trim().slice(0, 5))
-              .filter(Boolean);
-            if (normalizedSlots.length > 0) {
-              setDynamicSlots(normalizedSlots);
-              // Se o horário selecionado não estiver nos novos horários, seleciona o primeiro
-              if (!normalizedSlots.includes(selectedTime)) {
-                setSelectedTime(normalizedSlots[0]!);
-              }
-            }
+          setAvailabilityFailed(false);
+          const normalizedSlots = Array.isArray(res.availableSlots)
+            ? res.availableSlots.map((slot) => slot.trim().slice(0, 5)).filter(Boolean)
+            : [];
+          setDynamicSlots(normalizedSlots);
+          if (normalizedSlots.length > 0 && !normalizedSlots.includes(selectedTime)) {
+            setSelectedTime(normalizedSlots[0]!);
           }
           if (res.canChooseEmployee !== undefined) {
             setCanChooseEmployee(res.canChooseEmployee);
@@ -160,6 +158,10 @@ export function ServiceScheduleForm({ serviceId }: ServiceScheduleFormProps) {
       })
       .catch((err) => {
         console.warn("[Schedule] Não foi possível carregar disponibilidade dinâmica:", err);
+        if (!isCancelled) {
+          setDynamicSlots([]);
+          setAvailabilityFailed(true);
+        }
       });
 
     return () => {
@@ -209,6 +211,19 @@ export function ServiceScheduleForm({ serviceId }: ServiceScheduleFormProps) {
     }
   }, [addresses, selectedAddressId]);
 
+  const addressText = (() => {
+    const a = addresses.find((x) => x.id === selectedAddressId);
+    return a ? `${a.street}, ${a.number}${a.complement ? ` - ${a.complement}` : ""} - CEP ${a.cep}` : "";
+  })();
+
+  const selection = resolveScheduleSelection({
+    dynamicSlots,
+    availabilityFailed,
+    fallbackTimes: AVAILABLE_TIMES,
+    selectedTime,
+    addressText,
+  });
+
   async function handleContinueToPayment(e: React.FormEvent) {
     e.preventDefault();
     if (isSubmitting) return;
@@ -221,18 +236,19 @@ export function ServiceScheduleForm({ serviceId }: ServiceScheduleFormProps) {
       year: "numeric",
     });
 
-    const addressText = (() => {
-      const a = addresses.find((x) => x.id === selectedAddressId);
-      if (!a) return "";
-      return `${a.street}, ${a.number}${a.complement ? ` - ${a.complement}` : ""} - CEP ${a.cep}`;
-    })();
+    if (selection.error) {
+      setErrorMessage(selection.error);
+      setIsSubmitting(false);
+      return;
+    }
 
     // Converte a data e hora selecionadas para o formato LocalDateTime "YYYY-MM-DDTHH:mm:ss"
     const y = selectedDate.getFullYear();
     const m = String(selectedDate.getMonth() + 1).padStart(2, "0");
     const d = String(selectedDate.getDate()).padStart(2, "0");
     const dateStr = `${y}-${m}-${d}`;
-    const timeFormatted = selectedTime.length === 5 ? `${selectedTime}:00` : selectedTime;
+    const timeFormatted =
+      selection.selectedTime.length === 5 ? `${selection.selectedTime}:00` : selection.selectedTime;
     const scheduledAt = `${dateStr}T${timeFormatted}`;
 
     const effectiveClientId = clientId || (await getAuthenticatedUserId());
@@ -252,7 +268,7 @@ export function ServiceScheduleForm({ serviceId }: ServiceScheduleFormProps) {
       providerName: resolvedProviderName,
       price: String(initialPrice),
       date: formattedDate,
-      time: selectedTime,
+      time: selection.selectedTime,
       scheduledAt,
       address: addressText,
       package: initialPackage,
@@ -304,8 +320,8 @@ export function ServiceScheduleForm({ serviceId }: ServiceScheduleFormProps) {
                   Horários Disponíveis
                 </label>
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-2 gap-2">
-                  {(dynamicSlots.length > 0 ? dynamicSlots : AVAILABLE_TIMES).map((time) => {
-                    const isSelected = selectedTime === time;
+                  {selection.slots.map((time) => {
+                    const isSelected = selection.selectedTime === time;
                     const isBooked = bookedTimes.includes(time);
                     return (
                       <button

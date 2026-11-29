@@ -6,6 +6,7 @@ import { CalendarDays, ShieldCheck, Check, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth/auth-context";
 import { useAddressGuard } from "@/hooks/use-address-guard";
+import { shouldBlockSchedule } from "@/lib/booking/schedule-flow";
 import { NoAddressModal } from "./no-address-modal/no-address-modal";
 
 interface ScheduleButtonProps {
@@ -27,7 +28,7 @@ export function ScheduleButton({
 }: ScheduleButtonProps) {
   const router = useRouter();
   const { isAuthenticated } = useAuth();
-  const { isLoading: addressLoading, hasAddress } = useAddressGuard();
+  const { isLoading: addressLoading, hasAddress, addressCheckFailed } = useAddressGuard();
   const [showNoAddressModal, setShowNoAddressModal] = useState(false);
 
   function handleSchedule() {
@@ -46,7 +47,14 @@ export function ScheduleButton({
     }
 
     // Usuário autenticado sem endereço → exibe aviso
-    if (!addressLoading && !hasAddress) {
+    if (
+      shouldBlockSchedule({
+        isAuthenticated,
+        isLoading: addressLoading,
+        hasAddress,
+        addressCheckFailed,
+      })
+    ) {
       setShowNoAddressModal(true);
       return;
     }
