@@ -1,5 +1,4 @@
 import type { BookingDetailResponse, RefundStatus } from "@/lib/services/bookings-service";
-import { getFallbackImagesForCategory } from "@/lib/services/services-service";
 import type { HistoryEntry, HistoryStatus } from "@/types/history";
 
 export function formatPaymentMethodLabel(method?: string | null): string {
@@ -36,14 +35,10 @@ export function mapRefundStatusToTracker(
 export function mapBookingDetailToHistoryEntry(
   detail: BookingDetailResponse
 ): HistoryEntry {
-  const fallbackImg =
-    getFallbackImagesForCategory(detail.category ?? "", detail.bookingId)[0]?.url ??
-    "https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=800";
-
   return {
     id: detail.bookingId,
     serviceName: detail.serviceTitle,
-    imageUrl: detail.thumbnailUrl || fallbackImg,
+    imageUrl: detail.thumbnailUrl || "",
     counterpartName: detail.storeName || "Prestador Agilis",
     counterpartRole: "prestador",
     date: detail.date,

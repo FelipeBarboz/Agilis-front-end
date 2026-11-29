@@ -103,6 +103,7 @@ export default function EditServicePage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [showNameWarn, setShowNameWarn] = useState(false);
   const [showPriceError, setShowPriceError] = useState(false);
+  const [showTierError, setShowTierError] = useState(false);
   const [showDurationWarn, setShowDurationWarn] = useState(false);
 
   // 1. Resolve storeId e carrega o serviço + imagens
@@ -261,9 +262,14 @@ export default function EditServicePage() {
       setShowPriceError(true);
       setErrorMessage(
         priceType === "QUOTE"
-          ? "Informe um valor de referência para o serviço A combinar."
-          : "Por favor, informe o valor do serviço."
+          ? "Informe um valor de referência maior que R$ 0,00 para o serviço A combinar."
+          : "Por favor, informe um valor maior que R$ 0,00 para o serviço."
       );
+      return;
+    }
+    if (priceTiers.some((t) => !t.name.trim() || Number(t.price) <= 0)) {
+      setShowTierError(true);
+      setErrorMessage("Todos os pacotes adicionados devem ter nome e preço maior que R$ 0,00.");
       return;
     }
     if (!duration) {
@@ -491,8 +497,12 @@ export default function EditServicePage() {
               setPrice(val);
               setShowPriceError(false);
             }}
-            onChange={setPriceTiers}
+            onChange={(nextTiers) => {
+              setPriceTiers(nextTiers);
+              setShowTierError(false);
+            }}
             priceError={showPriceError}
+            tierError={showTierError}
           />
 
           <ServiceCoverageAreasCard

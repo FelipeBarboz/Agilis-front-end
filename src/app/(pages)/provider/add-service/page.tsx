@@ -98,7 +98,9 @@ function AddServiceForm() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Warnings visuais (não bloqueiam envio, exceto onde obrigatório)
+  const [showPhotoWarn, setShowPhotoWarn] = useState(false);
   const [showPriceError, setShowPriceError] = useState(false);
+  const [showTierError, setShowTierError] = useState(false);
   const [showDurationWarn, setShowDurationWarn] = useState(false);
   const [showNameWarn, setShowNameWarn] = useState(false);
 
@@ -200,6 +202,7 @@ function AddServiceForm() {
   const handleMainPhotoChange = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
+      setShowPhotoWarn(false);
       try {
         const dataUrl = await readFileAsDataUrl(file);
         setMainPhotoPreview(dataUrl);
@@ -248,30 +251,33 @@ function AddServiceForm() {
     e.preventDefault();
     setErrorMessage(null);
 
-    // Validação: nome obrigatório
-    if (!name.trim()) {
-      setShowNameWarn(true);
-      if (!duration) setShowDurationWarn(true);
-      if (parsePriceToNumber(price) <= 0) setShowPriceError(true);
-      return;
-    }
-
-    // Validação: valor obrigatório (inclusive valor de referência para QUOTE)
+    const missingPhoto = !mainPhotoPreview;
+    const missingName = !name.trim();
     const numericPrice = parsePriceToNumber(price);
-    if (numericPrice <= 0) {
-      setShowPriceError(true);
-      if (!duration) setShowDurationWarn(true);
+    const missingPrice = numericPrice <= 0;
+    const hasInvalidTier = priceTiers.some(
+      (t) => !t.name.trim() || Number(t.price) <= 0
+    );
+    const durationMinutes = durationMinutesForSubmit(duration);
+    const missingDuration = durationMinutes === null;
+
+    if (
+      missingPhoto ||
+      missingName ||
+      missingPrice ||
+      hasInvalidTier ||
+      missingDuration
+    ) {
+      if (missingPhoto) setShowPhotoWarn(true);
+      if (missingName) setShowNameWarn(true);
+      if (missingPrice) setShowPriceError(true);
+      if (hasInvalidTier) setShowTierError(true);
+      if (missingDuration) setShowDurationWarn(true);
       return;
     }
 
     if (!selectedStoreId) {
       setErrorMessage("Nenhuma loja selecionada. Cadastre ou selecione uma loja primeiro.");
-      return;
-    }
-
-    const durationMinutes = durationMinutesForSubmit(duration);
-    if (durationMinutes === null) {
-      setShowDurationWarn(true);
       return;
     }
 
@@ -399,6 +405,7 @@ function AddServiceForm() {
             preview={mainPhotoPreview}
             onChange={handleMainPhotoChange}
             onRemove={handleRemoveMainPhoto}
+            photoError={showPhotoWarn}
           />
 
           <ServiceInfoCard
@@ -436,8 +443,12 @@ function AddServiceForm() {
               setPrice(val);
               setShowPriceError(false);
             }}
-            onChange={setPriceTiers}
+            onChange={(nextTiers) => {
+              setPriceTiers(nextTiers);
+              setShowTierError(false);
+            }}
             priceError={showPriceError}
+            tierError={showTierError}
           />
 
           <ServiceCoverageAreasCard
@@ -459,6 +470,7 @@ function AddServiceForm() {
             success={success}
             warningMessage={(() => {
               const missing: string[] = [];
+              if (!mainPhotoPreview) missing.push("Imagem de capa");
               if (!name.trim()) missing.push("Nome do serviço");
               if (parsePriceToNumber(price) <= 0) {
                 missing.push(
@@ -467,6 +479,9 @@ function AddServiceForm() {
               }
               if (parseDurationMinutes(duration) <= 0)
                 missing.push("Duração estimada");
+              if (priceTiers.some((t) => !t.name.trim() || Number(t.price) <= 0)) {
+                missing.push("Pacote com nome ou preço inválido (deve ser maior que R$ 0,00)");
+              }
               if (missing.length === 0) return null;
               return `Informações essenciais pendentes: ${missing.join(", ")}.`;
             })()}

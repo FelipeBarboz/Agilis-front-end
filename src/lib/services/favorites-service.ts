@@ -1,7 +1,6 @@
 import { api, ApiError } from "@/lib/api";
 import { isDifferentAccount } from "@/lib/auth/auth-fallbacks";
 import { getStoredUser } from "@/lib/auth/token-storage";
-import { getFallbackImagesForCategory } from "@/lib/services/services-service";
 import {
   clearRemovedFavorites,
   filterRemovedFavorites,
@@ -134,13 +133,7 @@ export function normalizeFavoriteItem(item: FavoriteItemDTO): FavoriteService {
 
   const normalizedCategory = (category ?? "limpeza").toLowerCase();
 
-  // Tratamento de imagem com fallback por categoria
-  const categoryFallbacks = getFallbackImagesForCategory(normalizedCategory, serviceId);
-  const fallbackUrl =
-    categoryFallbacks[0]?.url ??
-    "https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=800";
-
-  let imageUrl = fallbackUrl;
+  let imageUrl = "";
   if (item.thumbnailUrl && item.thumbnailUrl.trim().length > 0) {
     imageUrl = item.thumbnailUrl.trim();
   } else if (item.imageUrl && item.imageUrl.trim().length > 0) {
