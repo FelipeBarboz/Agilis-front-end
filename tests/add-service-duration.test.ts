@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/consistent-type-imports -- dynamic import keeps Node's TS loader happy without changing tsconfig */
 import assert from "node:assert/strict";
 import {
   mkdirSync,
@@ -12,11 +13,13 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
-import {
-  DURATION_OPTIONS,
-  durationMinutesForSubmit,
-  parseDurationMinutes,
-} from "../src/app/(pages)/provider/add-service/_lib/duration.ts";
+const { DURATION_OPTIONS, durationMinutesForSubmit, parseDurationMinutes } =
+  (await import(
+    new URL(
+      "../src/app/(pages)/provider/add-service/_lib/duration.ts",
+      import.meta.url,
+    ).href
+  )) as typeof import("../src/app/(pages)/provider/add-service/_lib/duration");
 
 void test("converts preset durations to minutes", () => {
   assert.equal(parseDurationMinutes("30"), 30);
