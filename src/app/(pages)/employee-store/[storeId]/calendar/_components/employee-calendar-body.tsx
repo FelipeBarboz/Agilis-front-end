@@ -3,12 +3,8 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Loader2 } from "lucide-react";
+import { getMyEmployeeCalendar } from "@/lib/services/bookings-service";
 import {
-  getStoreBookingsCalendar,
-  getStoreBookingsOverview,
-} from "@/lib/services/bookings-service";
-import {
-  mapOverviewToCalendarAppointment,
   toDateKey,
   type EmployeeCalendarAppointment,
 } from "@/lib/utils/employee-bookings-mapper";
@@ -45,31 +41,53 @@ export function EmployeeCalendarBody({ storeId }: EmployeeCalendarBodyProps) {
 
     async function loadMonthBookings() {
       try {
-        const calendarRes = await getStoreBookingsCalendar(storeId, {
-          year: selectedYear,
-          month: selectedMonth,
+        const firstDay = new Date(selectedYear, selectedMonth - 1, 1);
+        const lastDay = new Date(selectedYear, selectedMonth, 0);
+        const rows = await getMyEmployeeCalendar({
+          startDate: toDateKey(firstDay),
+          endDate: toDateKey(lastDay),
+          storeId,
         });
-
-        const dateSet = new Set<string>(calendarRes.datesWithBookings ?? []);
-        dateSet.add(toDateKey(selectedDate));
-
-        const results = await Promise.allSettled(
-          Array.from(dateSet).map((dateStr) =>
-            getStoreBookingsOverview(storeId, dateStr)
-          )
-        );
 
         if (!isMounted) return;
 
-        const all: EmployeeCalendarAppointment[] = [];
-        for (const r of results) {
-          if (r.status === "fulfilled" && Array.isArray(r.value.bookings)) {
-            for (const b of r.value.bookings) {
-              all.push(mapOverviewToCalendarAppointment(b));
-            }
-          }
-        }
-        setAppointments(all);
+        const mapped: EmployeeCalendarAppointment[] = (rows ?? []).map((item) => {
+          const start = new Date(item.scheduledAt);
+          const duration = item.durationMinutes > 0 ? item.durationMinutes : 60;
+          const end = item.endAt
+            ? new Date(item.endAt)
+            : new Date(start.getTime() + duration * 60_000);
+          const pad = (n: number) => String(n).padStart(2, "0");
+          const upper = String(item.status ?? "").toUpperCase();
+          const status: EmployeeCalendarAppointment["status"] =
+            upper === "COMPLETED"
+              ? "done"
+              : upper === "CANCELLED"
+                ? "cancelled"
+                : upper === "CONFIRMED"
+                  ? "confirmed"
+                  : "pending";
+
+          return {
+            id: item.bookingId,
+            serviceName: item.serviceTitle || "Serviço agendado",
+            clientName: item.clientName || "Cliente",
+            date: Number.isNaN(start.getTime())
+              ? toDateKey(selectedDate)
+              : toDateKey(start),
+            startTime: Number.isNaN(start.getTime())
+              ? "09:00"
+              : `${pad(start.getHours())}:${pad(start.getMinutes())}`,
+            endTime: Number.isNaN(end.getTime())
+              ? "10:00"
+              : `${pad(end.getHours())}:${pad(end.getMinutes())}`,
+            duration,
+            status,
+            address: item.notes ?? "Endereço cadastrado no agendamento",
+          };
+        });
+
+        setAppointments(mapped);
       } catch (err) {
         console.warn(
           "[EmployeeCalendarBody] Falha ao carregar calendário:",

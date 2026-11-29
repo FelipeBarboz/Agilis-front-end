@@ -55,7 +55,59 @@ function isTokenUsable(token: string | null | undefined): token is string {
   }
 }
 
-export function proxy(request: NextRequest) {
+function isAdminRoute(pathname: string): boolean {
+  return pathname === "/admin" || pathname.startsWith("/admin/");
+}
+
+function isProviderOrStoreRoute(pathname: string): boolean {
+  if (
+    pathname === "/provider/create-store" ||
+    pathname.startsWith("/provider/create-store/") ||
+    pathname === "/register/provider" ||
+    pathname.startsWith("/register/provider/")
+  ) {
+    return false;
+  }
+  return (
+    pathname === "/provider" ||
+    pathname.startsWith("/provider/") ||
+    pathname === "/store" ||
+    pathname.startsWith("/store/")
+  );
+}
+
+interface AuthMeResponse {
+  role?: string;
+  isProvider?: boolean;
+  isPlatformAdmin?: boolean;
+}
+
+async function fetchAuthMe(token: string): Promise<{ status: number; data: AuthMeResponse | null }> {
+  const baseUrl = (process.env.NEXT_PUBLIC_API_URL ?? "").trim().replace(/\/$/, "");
+  if (!baseUrl) {
+    return { status: 0, data: null };
+  }
+  const url = baseUrl.endsWith("/api/v1") ? `${baseUrl}/auth/me` : `${baseUrl}/api/v1/auth/me`;
+  try {
+    const res = await fetch(url, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+      signal: AbortSignal.timeout(2500),
+      cache: "no-store",
+    });
+    if (!res.ok) {
+      return { status: res.status, data: null };
+    }
+    const data = (await res.json()) as AuthMeResponse;
+    return { status: res.status, data };
+  } catch {
+    return { status: 0, data: null };
+  }
+}
+
+export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const rawToken = readSessionToken(request.cookies.getAll());
   const token = isTokenUsable(rawToken) ? rawToken : null;
@@ -65,6 +117,32 @@ export function proxy(request: NextRequest) {
       const loginUrl = new URL("/login", request.url);
       loginUrl.searchParams.set("redirect", `${pathname}${search}`);
       return NextResponse.redirect(loginUrl);
+    }
+
+    const needsAdmin = isAdminRoute(pathname);
+    const needsProvider = isProviderOrStoreRoute(pathname);
+
+    if (needsAdmin || needsProvider) {
+      const { status, data } = await fetchAuthMe(token);
+      if (status === 401) {
+        const loginUrl = new URL("/login", request.url);
+        loginUrl.searchParams.set("redirect", `${pathname}${search}`);
+        return NextResponse.redirect(loginUrl);
+      }
+      if (data) {
+        const isAdmin =
+          Boolean(data.isPlatformAdmin) ||
+          data.role === "ADMIN" ||
+          data.role === "platform_admin";
+        const isProvider = Boolean(data.isProvider) || isAdmin;
+
+        if (needsAdmin && !isAdmin) {
+          return NextResponse.redirect(new URL("/home", request.url));
+        }
+        if (needsProvider && !isProvider) {
+          return NextResponse.redirect(new URL("/home", request.url));
+        }
+      }
     }
 
     const requestHeaders = new Headers(request.headers);

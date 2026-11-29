@@ -481,3 +481,38 @@ export async function requestRefund(
     body: JSON.stringify({ description }),
   });
 }
+
+export interface EmployeeCalendarBookingDTO {
+  bookingId: string;
+  serviceId: string;
+  storeId: string;
+  serviceTitle: string;
+  durationMinutes: number;
+  price?: number;
+  clientId: string;
+  clientName: string;
+  clientPhone?: string;
+  scheduledAt: string;
+  endAt?: string;
+  status: BookingStatus | (string & {});
+  notes?: string | null;
+}
+
+/**
+ * 13. Lista a agenda de atendimentos do funcionário autenticado:
+ * GET /api/v1/bookings/employee/my
+ */
+export async function getMyEmployeeCalendar(params?: {
+  startDate?: string;
+  endDate?: string;
+  storeId?: string;
+}): Promise<EmployeeCalendarBookingDTO[]> {
+  const query = new URLSearchParams();
+  if (params?.startDate) query.set("startDate", params.startDate);
+  if (params?.endDate) query.set("endDate", params.endDate);
+  if (params?.storeId) query.set("storeId", params.storeId);
+  const qs = query.toString();
+  return await api<EmployeeCalendarBookingDTO[]>(
+    `/api/v1/bookings/employee/my${qs ? `?${qs}` : ""}`
+  );
+}
