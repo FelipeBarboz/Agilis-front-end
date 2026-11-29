@@ -8,6 +8,8 @@ import {
   getStoredUser,
   saveStoredSession,
   clearStoredSession,
+  syncServerSession,
+  clearServerSession,
   AUTH_COOKIE_NAME,
   AUTH_USER_COOKIE_NAME,
 } from "./token-storage";
@@ -17,6 +19,8 @@ export {
   getStoredUser,
   saveStoredSession,
   clearStoredSession,
+  syncServerSession,
+  clearServerSession,
   AUTH_COOKIE_NAME,
   AUTH_USER_COOKIE_NAME,
   trustedAuthState,
@@ -140,7 +144,7 @@ export async function registerClient(
     cpf: formattedCpf,
   };
 
-  let authToken = token || getStoredToken();
+  let authToken: string | null = token ?? null;
   if (!authToken) {
     try {
       const { data: sessionData } = await supabase.auth.getSession();
@@ -154,12 +158,11 @@ export async function registerClient(
     );
   }
 
+  await syncServerSession(authToken);
+
   try {
     return await api<UserProfile>("/api/v1/auth/register/client", {
       method: "POST",
-      headers: {
-        Authorization: `Bearer ${authToken}`,
-      },
       body: JSON.stringify(payload),
     });
   } catch (err: unknown) {
@@ -254,14 +257,15 @@ export async function registerClientProfile(
  * Se a API remota estiver indisponível, utiliza os dados em cache ou metadados do Supabase.
  */
 async function fetchCurrentUserProfile(): Promise<UserProfile> {
-  let token = getStoredToken();
+  let token: string | null = null;
   let sessionUser = null;
 
   try {
     const { data: sessionData } = await supabase.auth.getSession();
     sessionUser = sessionData.session?.user;
-    if (!token && sessionData.session?.access_token) {
+    if (sessionData.session?.access_token) {
       token = sessionData.session.access_token;
+      await syncServerSession(token);
     }
   } catch {}
 
@@ -574,6 +578,7 @@ export async function updateUserPassword(
  * Logout no Supabase:
  */
 export async function signOutUser() {
+  await clearServerSession();
   return await supabase.auth.signOut();
 }
 

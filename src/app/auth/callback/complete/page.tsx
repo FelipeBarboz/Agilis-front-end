@@ -4,7 +4,11 @@ import { useEffect, useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { api } from "@/lib/api";
-import { saveStoredSession, type StoredUserProfile } from "@/lib/auth/token-storage";
+import {
+  saveStoredSession,
+  syncServerSession,
+  type StoredUserProfile,
+} from "@/lib/auth/token-storage";
 import { safeRedirectPath } from "@/lib/auth/auth-fallbacks";
 import { Loader2 } from "lucide-react";
 
@@ -63,7 +67,8 @@ function CallbackCompleteInner() {
           createdAt: currentUser.created_at,
         };
 
-        // Sincroniza sessão nos storages client-side (localStorage + cookies)
+        // Sincroniza sessão nos storages client-side (apenas perfil) e grava cookie HttpOnly no BFF
+        await syncServerSession(session.access_token);
         saveStoredSession(session.access_token, initialProfile);
 
         const redirectUrl = safeRedirectPath(searchParams.get("redirect"));
