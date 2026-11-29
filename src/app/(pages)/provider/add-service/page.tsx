@@ -33,18 +33,16 @@ import { ServicePriceTiersCard } from "./_components/service-price-tiers-card";
 import { ServiceCoverageAreasCard } from "./_components/service-coverage-areas-card";
 import { ServiceAdditionalPhotos } from "./_components/service-additional-photos";
 import { ServiceFormActions } from "./_components/service-form-actions";
+import {
+  durationMinutesForSubmit,
+  parseDurationMinutes,
+} from "./_lib/duration";
 
 function parsePriceToNumber(priceStr: string): number {
   if (!priceStr) return 0;
   const digits = priceStr.replace(/\D/g, "");
   if (!digits) return 0;
   return Number(digits) / 100;
-}
-
-function parseDurationMinutes(durationStr: string): number {
-  if (!durationStr || durationStr === "custom") return 0;
-  const num = parseInt(durationStr, 10);
-  return isNaN(num) ? 0 : num;
 }
 
 function readFileAsDataUrl(file: File): Promise<string> {
@@ -98,6 +96,11 @@ function AddServiceForm() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // Warnings visuais (não bloqueiam envio, exceto onde obrigatório)
+  const [showPriceError, setShowPriceError] = useState(false);
+  const [showDurationWarn, setShowDurationWarn] = useState(false);
+  const [showNameWarn, setShowNameWarn] = useState(false);
 
   // Carrega lojas do usuário
   useEffect(() => {
@@ -245,20 +248,30 @@ function AddServiceForm() {
     e.preventDefault();
     setErrorMessage(null);
 
-    // Validações
+    // Validação: nome obrigatório
     if (!name.trim()) {
-      setErrorMessage("Por favor, preencha o nome do serviço.");
+      setShowNameWarn(true);
+      if (!duration) setShowDurationWarn(true);
+      if (parsePriceToNumber(price) <= 0) setShowPriceError(true);
       return;
     }
 
+    // Validação: valor obrigatório (inclusive valor de referência para QUOTE)
     const numericPrice = parsePriceToNumber(price);
-    if (priceType !== "QUOTE" && numericPrice <= 0) {
-      setErrorMessage("Por favor, informe um valor válido para o serviço.");
+    if (numericPrice <= 0) {
+      setShowPriceError(true);
+      if (!duration) setShowDurationWarn(true);
       return;
     }
 
     if (!selectedStoreId) {
       setErrorMessage("Nenhuma loja selecionada. Cadastre ou selecione uma loja primeiro.");
+      return;
+    }
+
+    const durationMinutes = durationMinutesForSubmit(duration);
+    if (durationMinutes === null) {
+      setShowDurationWarn(true);
       return;
     }
 
@@ -287,7 +300,7 @@ function AddServiceForm() {
         description: description.trim(),
         price: numericPrice,
         priceType,
-        durationMinutes: parseDurationMinutes(duration),
+        durationMinutes,
         category: category.trim().toUpperCase(),
       };
 
@@ -392,23 +405,39 @@ function AddServiceForm() {
             name={name}
             description={description}
             category={category}
-            onNameChange={setName}
+            onNameChange={(val) => {
+              setName(val);
+              if (val.trim()) setShowNameWarn(false);
+            }}
             onDescriptionChange={setDescription}
             onCategoryChange={setCategory}
+            nameError={showNameWarn}
           />
 
           <ServicePricingCard
             priceType={priceType}
-            price={price}
             duration={duration}
-            onPriceTypeChange={setPriceType}
-            onPriceChange={setPrice}
-            onDurationChange={setDuration}
+            onPriceTypeChange={(type) => {
+              setPriceType(type);
+              setShowPriceError(false);
+            }}
+            onDurationChange={(val) => {
+              setDuration(val);
+              setShowDurationWarn(false);
+            }}
+            durationError={showDurationWarn}
           />
 
           <ServicePriceTiersCard
+            priceType={priceType}
+            price={price}
             tiers={priceTiers}
+            onPriceChange={(val) => {
+              setPrice(val);
+              setShowPriceError(false);
+            }}
             onChange={setPriceTiers}
+            priceError={showPriceError}
           />
 
           <ServiceCoverageAreasCard
@@ -428,6 +457,19 @@ function AddServiceForm() {
             isSubmitting={isSubmitting}
             submittingLabel="Publicando serviço e imagens..."
             success={success}
+            warningMessage={(() => {
+              const missing: string[] = [];
+              if (!name.trim()) missing.push("Nome do serviço");
+              if (parsePriceToNumber(price) <= 0) {
+                missing.push(
+                  priceType === "QUOTE" ? "Valor de referência" : "Valor do serviço"
+                );
+              }
+              if (parseDurationMinutes(duration) <= 0)
+                missing.push("Duração estimada");
+              if (missing.length === 0) return null;
+              return `Informações essenciais pendentes: ${missing.join(", ")}.`;
+            })()}
             errorMessage={errorMessage}
             onCancel={() => router.back()}
           />

@@ -1,10 +1,11 @@
-import { CheckCircle2, Sparkles, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 interface ServiceFormActionsProps {
   isSubmitting: boolean;
   success: boolean;
   errorMessage: string | null;
+  warningMessage?: string | null;
   submitLabel?: string;
   submittingLabel?: string;
   onCancel: () => void;
@@ -14,6 +15,7 @@ export function ServiceFormActions({
   isSubmitting,
   success,
   errorMessage,
+  warningMessage,
   submitLabel = "Publicar Serviço",
   submittingLabel = "Publicando...",
   onCancel,
@@ -32,6 +34,14 @@ export function ServiceFormActions({
               Redirecionando para a página de serviços...
             </span>
           </div>
+        </div>
+      )}
+
+      {/* Aviso de informações essenciais */}
+      {warningMessage && !success && (
+        <div className="flex items-start gap-2.5 rounded-2xl bg-amber-50 dark:bg-amber-950/30 p-4 border border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-300 text-xs sm:text-sm font-medium">
+          <AlertTriangle className="size-4 shrink-0 text-amber-600 mt-0.5" />
+          <span>{warningMessage}</span>
         </div>
       )}
 

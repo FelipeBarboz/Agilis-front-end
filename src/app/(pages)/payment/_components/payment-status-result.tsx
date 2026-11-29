@@ -24,6 +24,7 @@ import { PaymentReceipt } from "./payment-receipt";
 interface PaymentStatusResultProps {
   initialPayment: PaymentStatus;
   bookingId: string;
+  paymentId?: string | null;
   serviceName: string;
   providerName: string;
   date: string;
@@ -35,6 +36,7 @@ interface PaymentStatusResultProps {
 export function PaymentStatusResult({
   initialPayment,
   bookingId,
+  paymentId,
   serviceName,
   providerName,
   date,
@@ -50,34 +52,36 @@ export function PaymentStatusResult({
     if (!bookingId) return;
     setIsRefreshing(true);
     try {
-      const data = await getPaymentStatus(bookingId);
+      const data = await getPaymentStatus(bookingId, paymentId);
       setPayment(data);
     } catch (err) {
       console.warn("[PaymentStatusResult] Erro ao consultar status do pagamento:", err);
     } finally {
       setIsRefreshing(false);
     }
-  }, [bookingId]);
+  }, [bookingId, paymentId]);
 
   // Polling a cada 5s por até 2 minutos para pagamentos PENDING ou IN_PROCESS
   useEffect(() => {
     if (!bookingId || payment.status === "APPROVED") return;
     if (payment.status !== "PENDING" && payment.status !== "IN_PROCESS") return;
 
-    const interval = setInterval(async () => {
-      try {
-        const data = await getPaymentStatus(bookingId);
-        setPayment(data);
-        if (
-          data.status === "APPROVED" ||
-          data.status === "REJECTED" ||
-          data.status === "CANCELLED"
-        ) {
-          clearInterval(interval);
+    const interval = setInterval(() => {
+      void (async () => {
+        try {
+          const data = await getPaymentStatus(bookingId, paymentId);
+          setPayment(data);
+          if (
+            data.status === "APPROVED" ||
+            data.status === "REJECTED" ||
+            data.status === "CANCELLED"
+          ) {
+            clearInterval(interval);
+          }
+        } catch (err) {
+          console.warn("[PaymentStatusResult] Falha no polling de status:", err);
         }
-      } catch (err) {
-        console.warn("[PaymentStatusResult] Falha no polling de status:", err);
-      }
+      })();
     }, 5000);
 
     const timeout = setTimeout(() => {
@@ -88,7 +92,7 @@ export function PaymentStatusResult({
       clearInterval(interval);
       clearTimeout(timeout);
     };
-  }, [bookingId, payment.status]);
+  }, [bookingId, paymentId, payment.status]);
 
   const { status, amount, paymentMethod, paidAt } = payment;
 

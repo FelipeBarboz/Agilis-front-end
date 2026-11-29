@@ -10,7 +10,7 @@ export const SUPPORT_SUBJECTS = [
 ] as const;
 
 export const supportSubjectEnum = z.enum(SUPPORT_SUBJECTS, {
-  errorMap: () => ({ message: "Selecione um assunto válido" }),
+  message: "Selecione um assunto válido",
 });
 
 export type SupportSubjectType = z.infer<typeof supportSubjectEnum>;
@@ -22,12 +22,12 @@ export const supportSchema = z.object({
     .optional()
     .or(z.literal("")),
   name: z
-    .string({ required_error: "Nome é obrigatório" })
+    .string({ message: "Nome é obrigatório" })
     .trim()
     .min(2, "Nome deve ter ao menos 2 caracteres")
     .max(100, "Nome deve ter no máximo 100 caracteres"),
   email: z
-    .string({ required_error: "E-mail é obrigatório" })
+    .string({ message: "E-mail é obrigatório" })
     .trim()
     .toLowerCase()
     .min(1, "E-mail é obrigatório")
@@ -35,7 +35,7 @@ export const supportSchema = z.object({
     .max(255, "E-mail muito longo"),
   subject: supportSubjectEnum,
   message: z
-    .string({ required_error: "Mensagem é obrigatória" })
+    .string({ message: "Mensagem é obrigatória" })
     .trim()
     .min(10, "Mensagem deve ter ao menos 10 caracteres")
     .max(500, "Mensagem deve ter no máximo 500 caracteres"),

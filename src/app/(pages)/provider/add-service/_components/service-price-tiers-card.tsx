@@ -1,19 +1,44 @@
 "use client";
 
-import { Layers, Plus, Trash2 } from "lucide-react";
+import { DollarSign, Layers, Plus, Trash2, Info } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import type { ServicePriceTierInput } from "@/lib/services/services-service";
+import type { PriceType } from "./service-pricing-card";
 
 interface ServicePriceTiersCardProps {
+  priceType: PriceType;
+  price: string;
   tiers: ServicePriceTierInput[];
+  onPriceChange: (value: string) => void;
   onChange: (tiers: ServicePriceTierInput[]) => void;
+  priceError?: boolean;
+}
+
+function formatPriceBRL(val: string): string {
+  const digits = val.replace(/\D/g, "");
+  if (!digits) return "";
+  const numberValue = Number(digits) / 100;
+  return numberValue.toLocaleString("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+  });
 }
 
 export function ServicePriceTiersCard({
+  priceType,
+  price,
   tiers,
+  onPriceChange,
   onChange,
+  priceError,
 }: ServicePriceTiersCardProps) {
+  const isQuote = priceType === "QUOTE";
+
+  const handlePriceInput = (val: string) => {
+    onPriceChange(formatPriceBRL(val));
+  };
+
   const handleAddTier = () => {
     onChange([...tiers, { name: "", description: "", price: 0 }]);
   };
@@ -32,23 +57,84 @@ export function ServicePriceTiersCard({
     );
   };
 
+  const priceLabel = isQuote ? "Valor de referência" : "Valor do serviço";
+  const pricePlaceholder = isQuote
+    ? "R$ 0,00 (valor mínimo estimado)"
+    : "R$ 0,00";
+
   return (
     <div className="flex flex-col gap-5 rounded-3xl border border-border bg-card p-5 shadow-sm sm:p-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-            <Layers className="size-5" />
-          </div>
-          <div>
-            <h2 className="text-lg font-bold text-foreground">
-              Faixas de Preço (Pacotes)
-            </h2>
-            <p className="text-xs sm:text-sm text-muted-foreground">
-              Opcional: crie pacotes com preços diferentes (ex: Básico, Completo)
-            </p>
-          </div>
+      {/* Header */}
+      <div className="flex items-center gap-3">
+        <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+          <DollarSign className="size-5" />
         </div>
+        <div>
+          <h2 className="text-lg font-bold text-foreground">Faixas de Preço</h2>
+          <p className="text-xs sm:text-sm text-muted-foreground">
+            Informe o valor do serviço e, se quiser, crie pacotes adicionais
+          </p>
+        </div>
+      </div>
 
+      {/* Aviso especial para "A combinar" */}
+      {isQuote && (
+        <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 dark:border-amber-800/60 dark:bg-amber-950/30 p-3.5">
+          <Info className="size-4 shrink-0 text-amber-600 mt-0.5" />
+          <p className="text-xs text-amber-700 dark:text-amber-400 leading-relaxed">
+            Para o tipo <strong>A combinar</strong>, é obrigatório informar um{" "}
+            <strong>valor de referência</strong>. Isso ajuda o cliente a ter uma
+            noção do investimento antes de solicitar o orçamento.
+          </p>
+        </div>
+      )}
+
+      {/* Campo de Valor Principal */}
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="price" className="text-xs font-bold text-foreground">
+          {priceLabel} <span className="text-primary">*</span>
+        </label>
+        <Input
+          id="price"
+          value={price}
+          onChange={(e) => handlePriceInput(e.target.value)}
+          placeholder={pricePlaceholder}
+          className={`h-11 rounded-xl ${
+            priceError
+              ? "border-red-400 focus:border-red-400 focus:ring-red-400/20"
+              : ""
+          }`}
+        />
+        {priceError && (
+          <p className="text-[11px] text-red-500 font-medium">
+            {isQuote
+              ? "⚠ O valor de referência é obrigatório para serviços A combinar."
+              : "⚠ Informe um valor para o serviço."}
+          </p>
+        )}
+        {!priceError && isQuote && price && (
+          <p className="text-[11px] text-muted-foreground">
+            Este valor será exibido como &quot;a partir de&quot; na listagem.
+          </p>
+        )}
+        {!priceError && !isQuote && price && (
+          <p className="text-[11px] text-muted-foreground">
+            Valor cobrado pelo serviço completo.
+          </p>
+        )}
+      </div>
+
+      {/* Divisor para Faixas */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+        <div className="flex items-center gap-2">
+          <Layers className="size-4 text-muted-foreground" />
+          <span className="text-sm font-semibold text-foreground">
+            Pacotes adicionais
+          </span>
+          <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+            Opcional
+          </span>
+        </div>
         <Button
           type="button"
           variant="outline"
@@ -57,13 +143,13 @@ export function ServicePriceTiersCard({
           className="rounded-xl gap-1.5"
         >
           <Plus className="size-4" />
-          Adicionar faixa
+          Adicionar pacote
         </Button>
       </div>
 
       {tiers.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-border bg-muted/30 px-4 py-3 text-xs text-muted-foreground">
-          Nenhuma faixa adicionada. Será usado apenas o valor base do serviço.
+          Nenhum pacote adicionado. O valor base acima será utilizado.
         </p>
       ) : (
         <div className="flex flex-col gap-3">
@@ -74,7 +160,7 @@ export function ServicePriceTiersCard({
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold text-foreground">
-                  Faixa #{index + 1}
+                  Pacote #{index + 1}
                 </span>
                 <button
                   type="button"
@@ -96,7 +182,7 @@ export function ServicePriceTiersCard({
                     onChange={(e) =>
                       handleUpdateTier(index, "name", e.target.value)
                     }
-                    placeholder="Ex: Básico"
+                    placeholder="Ex: Básico, Completo..."
                     className="h-10 rounded-xl"
                   />
                 </div>
