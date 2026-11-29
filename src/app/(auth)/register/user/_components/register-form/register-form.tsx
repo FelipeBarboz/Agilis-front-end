@@ -27,6 +27,7 @@ import {
   formatPhone,
 } from "@/lib/auth/auth-service";
 import { saveStoredSession } from "@/lib/auth/token-storage";
+import { safeRedirectPath } from "@/lib/auth/auth-fallbacks";
 import { useAuth } from "@/lib/auth/auth-context";
 import { ArrowLeft, KeyRound } from "lucide-react";
 
@@ -124,8 +125,7 @@ function RegisterFormInner() {
         );
 
         await refreshUserProfile();
-        const redirectUrl = searchParams.get("redirect") ?? "/home";
-        router.push(redirectUrl);
+        router.push(safeRedirectPath(searchParams.get("redirect")));
         return;
       }
 
@@ -158,8 +158,7 @@ function RegisterFormInner() {
           );
 
           await refreshUserProfile();
-          const redirectUrl = searchParams.get("redirect") ?? "/home";
-          router.push(redirectUrl);
+          router.push(safeRedirectPath(searchParams.get("redirect")));
           return;
         }
       } catch {
@@ -229,8 +228,7 @@ function RegisterFormInner() {
 
       await refreshUserProfile();
 
-      const redirectUrl = searchParams.get("redirect") ?? "/home";
-      router.push(redirectUrl);
+      router.push(safeRedirectPath(searchParams.get("redirect")));
       router.refresh();
     } catch (err: unknown) {
       console.error("[Register OTP] Erro ao validar código:", err);
@@ -330,7 +328,7 @@ function RegisterFormInner() {
     );
   }
 
-  const redirectUrl = searchParams.get("redirect") ?? undefined;
+  const redirectUrl = safeRedirectPath(searchParams.get("redirect"));
 
   return (
     <div className="flex flex-col gap-4">

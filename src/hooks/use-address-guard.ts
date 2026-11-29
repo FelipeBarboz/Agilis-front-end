@@ -7,6 +7,7 @@ import { fetchAddresses } from "@/lib/services/addresses-service";
 interface UseAddressGuardResult {
   isLoading: boolean;
   hasAddress: boolean;
+  addressCheckFailed: boolean;
 }
 
 /**
@@ -17,6 +18,7 @@ export function useAddressGuard(): UseAddressGuardResult {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const [isLoading, setIsLoading] = useState(true);
   const [hasAddress, setHasAddress] = useState(false);
+  const [addressCheckFailed, setAddressCheckFailed] = useState(false);
 
   useEffect(() => {
     if (authLoading) return;
@@ -24,6 +26,7 @@ export function useAddressGuard(): UseAddressGuardResult {
     if (!isAuthenticated) {
       setIsLoading(false);
       setHasAddress(false);
+      setAddressCheckFailed(false);
       return;
     }
 
@@ -34,9 +37,11 @@ export function useAddressGuard(): UseAddressGuardResult {
         const addresses = await fetchAddresses();
         if (!cancelled) {
           setHasAddress(Array.isArray(addresses) && addresses.length > 0);
+          setAddressCheckFailed(false);
         }
       } catch {
-        if (!cancelled) setHasAddress(false);
+        // Falha de rede não significa ausência de endereço.
+        if (!cancelled) setAddressCheckFailed(true);
       } finally {
         if (!cancelled) setIsLoading(false);
       }
@@ -49,5 +54,5 @@ export function useAddressGuard(): UseAddressGuardResult {
     };
   }, [isAuthenticated, authLoading]);
 
-  return { isLoading, hasAddress };
+  return { isLoading, hasAddress, addressCheckFailed };
 }

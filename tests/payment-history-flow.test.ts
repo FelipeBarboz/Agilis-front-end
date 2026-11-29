@@ -13,7 +13,13 @@ const { mercadoPagoPaymentIdFromParams, paymentStatusPath } = (await import(
 const { PENDING_PAYMENT_STORAGE_KEY, readPendingPayment } = (await import(
   new URL("../src/lib/services/payment-state.ts", import.meta.url).href
 )) as typeof import("../src/lib/services/payment-state");
-const { mapBookingStatus, mergeHistorySources, shouldLoadFallback } = (await import(
+const {
+  mapBookingStatus,
+  mergeHistorySources,
+  shouldLoadFallback,
+  prepareHistory,
+  historyLoadFailed,
+} = (await import(
   new URL(
     "../src/app/(pages)/history/_lib/history-data.ts",
     import.meta.url,
@@ -84,6 +90,81 @@ void test("pagamento aprovado com booking confirmado aparece como agendado", () 
   assert.equal(mapBookingStatus("CONFIRMED"), "agendado");
   assert.equal(mapBookingStatus("COMPLETED"), "concluido");
   assert.equal(mapBookingStatus("PENDING"), "agendado");
+});
+
+void test("agendamento pendente não aparece no histórico do cliente", () => {
+  const rich: BookingHistoryResponse = {
+    items: [
+      {
+        bookingId: "pendente",
+        serviceTitle: "Serviço pendente",
+        status: "AGENDADO",
+        otherPartyName: "Prestador",
+        category: "Geral",
+        date: "2026-11-28",
+        time: "10:00:00",
+        price: 100,
+        isFavorited: false,
+      },
+      {
+        bookingId: "confirmado",
+        serviceTitle: "Serviço confirmado",
+        status: "AGENDADO",
+        otherPartyName: "Prestador",
+        category: "Geral",
+        date: "2026-11-29",
+        time: "10:00:00",
+        price: 100,
+        isFavorited: false,
+      },
+    ],
+    counts: {
+      total: 2,
+      agendado: 2,
+      emAndamento: 0,
+      concluido: 0,
+      cancelado: 0,
+    },
+  };
+
+  const result = prepareHistory(
+    rich,
+    [
+      {
+        bookingId: "pendente",
+        clientId: "c1",
+        serviceId: "s1",
+        scheduledAt: "2026-11-28T10:00:00",
+        status: "PENDING",
+      },
+      {
+        bookingId: "confirmado",
+        clientId: "c1",
+        serviceId: "s1",
+        scheduledAt: "2026-11-29T10:00:00",
+        status: "CONFIRMED",
+      },
+    ],
+    [makeEntry("pendente", "agendado"), makeEntry("outro", "agendado")]
+  );
+
+  assert.deepEqual(
+    result.entries.map((entry: HistoryEntry) => entry.id),
+    ["confirmado", "outro"]
+  );
+  assert.deepEqual(result.counts, {
+    todos: 2,
+    agendado: 2,
+    em_andamento: 0,
+    concluido: 0,
+    cancelado: 0,
+  });
+});
+
+void test("falha nas duas APIs de histórico não é estado vazio", () => {
+  assert.equal(historyLoadFailed({ richFailed: true, rawFailed: true }), true);
+  assert.equal(historyLoadFailed({ richFailed: true, rawFailed: false }), false);
+  assert.equal(historyLoadFailed({ richFailed: false, rawFailed: true }), false);
 });
 
 void test("histórico vazio mesmo com contagem usa o fallback", () => {

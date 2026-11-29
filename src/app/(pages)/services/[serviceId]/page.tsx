@@ -26,6 +26,7 @@ function ServiceDetailContent() {
   const [service, setService] = useState<Service | null>(null);
   const [storeServices, setStoreServices] = useState<Service[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedPrice, setSelectedPrice] = useState<number>(0);
   const [selectedPackage, setSelectedPackage] = useState<string>("");
 
@@ -78,6 +79,7 @@ function ServiceDetailContent() {
         if (!isCancelled) {
           console.warn(`[Services] Falha ao carregar serviço ${serviceId} da API:`, err);
           setService(null);
+          setLoadError("Não foi possível carregar este serviço. Tente novamente mais tarde.");
           setIsLoading(false);
         }
       });
@@ -143,8 +145,18 @@ function ServiceDetailContent() {
             Serviço não encontrado
           </p>
           <p className="text-xs text-muted-foreground">
-            O serviço que você está procurando não existe ou foi descontinuado.
+            {loadError ??
+              "O serviço que você está procurando não existe ou foi descontinuado."}
           </p>
+          {loadError && (
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="mt-1 rounded-xl border border-primary px-4 py-2 text-xs font-bold text-primary hover:bg-primary/10 cursor-pointer"
+            >
+              Tentar novamente
+            </button>
+          )}
           <Link
             href="/services"
             className="mt-2 inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:bg-primary/90 transition-colors cursor-pointer"

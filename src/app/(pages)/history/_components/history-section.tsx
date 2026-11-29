@@ -7,7 +7,6 @@ import { HistoryDetailModal } from "./history-detail-modal";
 import { ReviewModal } from "./review-modal";
 import { type HistoryEntry } from "../../../../types/history";
 import {
-  getBookingById,
   getBookingHistory,
   getMyBookings,
   type BookingHistoryResponse,
@@ -15,10 +14,10 @@ import {
 } from "@/lib/services/bookings-service";
 import { getServiceById } from "@/lib/services/services-service";
 import { fetchReviewByBookingId, type ReviewDTO } from "@/lib/services/reviews-service";
-import { readPendingPayment } from "@/lib/services/payment-state";
 import {
+  historyLoadFailed,
   mapBookingStatus,
-  mergeHistorySources,
+  prepareHistory,
   shouldLoadFallback,
   type HistoryCounts,
 } from "../_lib/history-data";
@@ -78,13 +77,18 @@ export function HistorySection() {
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
   const [historyCounts, setHistoryCounts] = useState<HistoryCounts | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let isCancelled = false;
 
     async function loadClientBookings() {
       setIsLoading(true);
+      setLoadError(false);
       let rich: BookingHistoryResponse | null = null;
+      let richFailed = false;
+      let rawFailed = false;
 
       try {
         rich = await getBookingHistory({
@@ -92,52 +96,27 @@ export function HistorySection() {
           statusFilter: "TODOS",
         });
       } catch (err) {
+        richFailed = true;
         console.warn("[History] Erro na API rica de histórico, tentando fallback:", err);
       }
 
-      // O booking pago é salvo no retorno do MP; garante que apareça mesmo se
-      // a visão rica do cliente ainda não o trouxer.
-      const pendingBookingId = readPendingPayment()?.bookingId ?? null;
-      const richIds = new Set(rich?.items?.map((item) => item.bookingId) ?? []);
-      const needsFallback =
-        shouldLoadFallback(rich) ||
-        Boolean(pendingBookingId && !richIds.has(pendingBookingId));
-
-      const fallbackEntries: HistoryEntry[] = [];
+      // /bookings/my traz o status bruto: só CONFIRMED pode aparecer no histórico.
       let myBookings: MyBookingItemDTO[] = [];
-
-      if (needsFallback) {
-        try {
-          const bookings = await getMyBookings();
-          myBookings = Array.isArray(bookings) ? bookings : [];
-          fallbackEntries.push(...(await Promise.all(myBookings.map(myBookingToEntry))));
-        } catch (fallbackErr) {
-          console.warn("[History] Erro no fallback de agendamentos:", fallbackErr);
-        }
-
-        if (pendingBookingId && !myBookings.some((b) => b.bookingId === pendingBookingId)) {
-          try {
-            const booking = await getBookingById(pendingBookingId);
-            if (booking) {
-              fallbackEntries.push(
-                await myBookingToEntry({
-                  bookingId: booking.bookingId,
-                  clientId: booking.clientId ?? "",
-                  serviceId: booking.serviceId ?? "",
-                  scheduledAt: booking.scheduledAt,
-                  status: booking.status,
-                  serviceTitle: booking.serviceTitle,
-                })
-              );
-            }
-          } catch (bookingErr) {
-            console.warn("[History] Erro ao carregar agendamento do pagamento:", bookingErr);
-          }
-        }
+      try {
+        const bookings = await getMyBookings();
+        myBookings = Array.isArray(bookings) ? bookings : [];
+      } catch (err) {
+        rawFailed = true;
+        console.warn("[History] Erro ao carregar status dos agendamentos:", err);
       }
 
-      const merged = mergeHistorySources(rich, fallbackEntries);
+      const fallbackEntries: HistoryEntry[] = shouldLoadFallback(rich)
+        ? await Promise.all(myBookings.map(myBookingToEntry))
+        : [];
+      const merged = prepareHistory(rich, myBookings, fallbackEntries);
+
       if (!isCancelled) {
+        setLoadError(historyLoadFailed({ richFailed, rawFailed }));
         setHistoryCounts(merged.counts);
         setFavorites(
           new Set((rich?.items ?? []).filter((item) => item.isFavorited).map((item) => item.bookingId))
@@ -152,7 +131,7 @@ export function HistorySection() {
     return () => {
       isCancelled = true;
     };
-  }, []);
+  }, [reloadKey]);
 
   const filterCounts = useMemo(() => {
     if (historyCounts) {
@@ -252,6 +231,22 @@ export function HistorySection() {
           <Loader2 className="h-8 w-8 animate-spin text-primary mb-3" />
           <p className="text-sm font-semibold text-foreground">Carregando agendamentos...</p>
           <p className="text-xs text-muted-foreground mt-0.5">Buscando seu histórico no servidor</p>
+        </div>
+      ) : loadError ? (
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-destructive/30 bg-destructive/5 p-12 text-center">
+          <p className="text-sm font-semibold text-foreground">
+            Não foi possível carregar seu histórico.
+          </p>
+          <p className="text-xs text-muted-foreground mt-1">
+            Verifique sua conexão e tente novamente.
+          </p>
+          <button
+            type="button"
+            onClick={() => setReloadKey((key) => key + 1)}
+            className="mt-4 rounded-lg border border-primary px-4 py-2 text-xs font-semibold text-primary hover:bg-primary/10 cursor-pointer"
+          >
+            Tentar novamente
+          </button>
         </div>
       ) : (
         <HistoryList

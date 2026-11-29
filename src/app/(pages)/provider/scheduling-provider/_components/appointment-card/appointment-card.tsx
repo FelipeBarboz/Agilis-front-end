@@ -100,12 +100,14 @@ export function AppointmentCard({ appointment, onConfirm, onCancel, onComplete }
           >
             Confirmar
           </button>
-          <button
-            onClick={() => onCancel?.(appointment.id)}
-            className="flex-1 rounded-xl border border-destructive py-2 text-xs font-bold text-destructive transition-colors hover:bg-destructive/5 cursor-pointer"
-          >
-            Recusar
-          </button>
+          {onCancel && (
+            <button
+              onClick={() => onCancel(appointment.id)}
+              className="flex-1 rounded-xl border border-destructive py-2 text-xs font-bold text-destructive transition-colors hover:bg-destructive/5 cursor-pointer"
+            >
+              Recusar
+            </button>
+          )}
         </div>
       )}
 

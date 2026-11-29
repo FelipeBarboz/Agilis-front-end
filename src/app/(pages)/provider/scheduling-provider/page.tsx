@@ -44,6 +44,7 @@ export default function SchedulingProviderPage() {
   const [bookedDates, setBookedDates] = useState<string[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [metrics, setMetrics] = useState<{ total: number; pending: number; confirmed: number }>({
     total: 0,
     pending: 0,
@@ -162,6 +163,7 @@ export default function SchedulingProviderPage() {
   }
 
   async function handleCancel(id: string) {
+    setActionError(null);
     try {
       await cancelBooking(id);
       if (storeId) {
@@ -170,6 +172,9 @@ export default function SchedulingProviderPage() {
       }
     } catch (err) {
       console.warn("[SchedulingProvider] Erro ao cancelar agendamento:", err);
+      setActionError(
+        "Não foi possível cancelar este agendamento. Tente novamente."
+      );
     }
   }
 
@@ -196,6 +201,12 @@ export default function SchedulingProviderPage() {
               Selecione um dia para ver os detalhes
             </p>
           </div>
+
+          {actionError && (
+            <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
+              {actionError}
+            </div>
+          )}
 
           {/* Calendar */}
           <SchedulingCalendar

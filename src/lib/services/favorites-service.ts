@@ -1,4 +1,6 @@
 import { api } from "@/lib/api";
+import { isDifferentAccount } from "@/lib/auth/auth-fallbacks";
+import { getStoredUser } from "@/lib/auth/token-storage";
 import { getFallbackImagesForCategory } from "@/lib/services/services-service";
 import type {
   FavoriteItemDTO,
@@ -12,15 +14,37 @@ import type {
 const favoritedIds = new Set<string>();
 let cacheLoaded = false;
 let cacheLoadingPromise: Promise<void> | null = null;
+let cacheOwnerId: string | null = null;
+
+function syncCacheOwner(): void {
+  const currentUserId = getStoredUser()?.id ?? null;
+  if (!isDifferentAccount(cacheOwnerId, currentUserId)) return;
+  cacheOwnerId = currentUserId;
+  favoritedIds.clear();
+  cacheLoaded = false;
+  cacheLoadingPromise = null;
+}
+
+/** Descarta os favoritos em memória ao trocar de conta ou fazer logout. */
+export function resetFavoritesCache(): void {
+  favoritedIds.clear();
+  cacheLoaded = false;
+  cacheLoadingPromise = null;
+  cacheOwnerId = getStoredUser()?.id ?? null;
+  dispatchFavoritesChanged();
+}
 
 /** Inicializa o cache buscando GET /api/v1/favorites (chamado uma única vez). */
 export async function initFavoritesCache(): Promise<void> {
+  syncCacheOwner();
   if (cacheLoaded) return;
   if (cacheLoadingPromise) return cacheLoadingPromise;
 
+  const requestOwnerId = cacheOwnerId;
   cacheLoadingPromise = (async () => {
     try {
       const data = await api<FavoriteItemDTO[]>("/api/v1/favorites");
+      if (isDifferentAccount(requestOwnerId, getStoredUser()?.id ?? null)) return;
       if (Array.isArray(data)) {
         data.forEach((item) => {
           const rawItem = item as unknown as Record<string, unknown>;
@@ -44,6 +68,7 @@ export async function initFavoritesCache(): Promise<void> {
 
 /** Retorna true se o serviço está nos favoritos do cache local. */
 export function isServiceFavorite(serviceId: string): boolean {
+  syncCacheOwner();
   return favoritedIds.has(serviceId);
 }
 
@@ -185,7 +210,12 @@ export function normalizeFavoriteItem(item: FavoriteItemDTO): FavoriteService {
  * GET /api/v1/favorites
  */
 export async function fetchFavorites(): Promise<FavoriteService[]> {
+  syncCacheOwner();
+  const requestOwnerId = cacheOwnerId;
   const data = await api<FavoriteItemDTO[]>("/api/v1/favorites");
+  if (isDifferentAccount(requestOwnerId, getStoredUser()?.id ?? null)) {
+    return [];
+  }
 
   if (!Array.isArray(data)) {
     favoritedIds.clear();

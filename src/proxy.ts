@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { readSessionToken } from "@/lib/auth/session-cookie";
 
 export const AUTH_COOKIE_NAME = "sb-access-token";
 
@@ -27,6 +28,7 @@ const PROTECTED_ROUTES = [
   "/refund-confirmation",
   "/cancelled",
   "/delay-resolution",
+  "/admin",
 ];
 
 function isProtectedRoute(pathname: string): boolean {
@@ -38,12 +40,7 @@ function isProtectedRoute(pathname: string): boolean {
 
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
-  const directToken = request.cookies.get(AUTH_COOKIE_NAME)?.value;
-  const allCookies = request.cookies.getAll();
-  const hasSupabaseCookie = allCookies.some(
-    (c) => c.name.startsWith("sb-") && c.name.includes("auth-token")
-  );
-  const token = directToken || (hasSupabaseCookie ? "supabase-session" : undefined);
+  const token = readSessionToken(request.cookies.getAll());
 
   if (isProtectedRoute(pathname)) {
     if (!token) {
@@ -55,7 +52,7 @@ export function proxy(request: NextRequest) {
     const requestHeaders = new Headers(request.headers);
     requestHeaders.set("Authorization", `Bearer ${token}`);
     requestHeaders.set("apikey", process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "mock-anon-key");
-    requestHeaders.set("x-supabase-auth", "simulated-session");
+    requestHeaders.set("x-supabase-auth", "verified-cookie");
 
     return NextResponse.next({
       request: {

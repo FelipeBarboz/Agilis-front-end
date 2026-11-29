@@ -10,6 +10,7 @@ import {
 } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
+import { resetFavoritesCache } from "@/lib/services/favorites-service";
 import {
   getCurrentUserProfile,
   updateUserProfile,
@@ -21,6 +22,7 @@ import {
   getStoredUser,
   saveStoredSession,
   clearStoredSession,
+  trustedAuthState,
   type UserProfile,
   type AuthHeaders,
   type RegisterClientData,
@@ -88,30 +90,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     async function initAuth() {
       try {
-        const storedToken = getStoredToken();
-        const storedUser = getStoredUser();
-
-        if (storedToken) {
-          setIsAuthenticated(true);
-          if (storedUser) {
-            setUser(storedUser);
-          }
-          setIsLoading(false);
-        }
-
         const { data } = await supabase.auth.getSession();
         if (!mounted) return;
 
-        if (data.session) {
+        const sessionUser = data.session?.user ?? null;
+        // Um token salvo sem sessão ativa pode ser de outra conta ou estar expirado.
+        const authState = trustedAuthState(sessionUser, getStoredToken());
+
+        if (authState.authenticated && data.session && sessionUser) {
           setSession(data.session);
-          setSupabaseUser(data.session.user);
+          setSupabaseUser(sessionUser);
           setIsAuthenticated(true);
           setIsLoading(false);
-          await fetchProfile(data.session.user);
-        } else if (storedToken) {
-          // Mantém autenticado se possuir token nos cookies / storage
-          setIsAuthenticated(true);
-          setIsLoading(false);
+          await fetchProfile(sessionUser);
         } else {
           setSession(null);
           setSupabaseUser(null);
@@ -230,12 +221,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsLoading(true);
     try {
       await signOutUser();
+    } catch (err) {
+      console.warn("[Auth] Falha ao encerrar sessão remota:", err);
+    } finally {
       setSession(null);
       setSupabaseUser(null);
       setUser(null);
       setIsAuthenticated(false);
       clearStoredSession();
-    } finally {
+      resetFavoritesCache();
       setIsLoading(false);
     }
   };

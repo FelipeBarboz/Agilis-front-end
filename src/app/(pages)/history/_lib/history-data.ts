@@ -1,6 +1,7 @@
 import type {
   BookingHistoryItem,
   BookingHistoryResponse,
+  MyBookingItemDTO,
 } from "../../../../lib/services/bookings-service";
 import type { HistoryEntry, HistoryStatus } from "../../../../types/history";
 
@@ -64,6 +65,40 @@ export function shouldLoadFallback(rich: BookingHistoryResponse | null | undefin
   if (!rich) return true;
   if (!Array.isArray(rich.items) || rich.items.length === 0) return true;
   return typeof rich.counts?.total === "number" && rich.counts.total > rich.items.length;
+}
+
+function isPending(status: string | undefined): boolean {
+  return (status ?? "").trim().toUpperCase() === "PENDING";
+}
+
+/** Só a visão rica não distingue PENDING de CONFIRMED; o status bruto vem de /bookings/my. */
+export function prepareHistory(
+  rich: BookingHistoryResponse | null | undefined,
+  rawBookings: readonly MyBookingItemDTO[],
+  fallbackEntries: HistoryEntry[]
+): { entries: HistoryEntry[]; counts: HistoryCounts } {
+  const pending = new Set(
+    rawBookings.filter((b) => isPending(b.status)).map((b) => b.bookingId)
+  );
+  const visibleRich: BookingHistoryResponse | null = rich
+    ? {
+        ...rich,
+        items: rich.items.filter((item) => !pending.has(item.bookingId)),
+      }
+    : null;
+  const visibleFallback = fallbackEntries.filter((entry) => !pending.has(entry.id));
+  const merged = mergeHistorySources(visibleRich, visibleFallback);
+  return { entries: merged.entries, counts: countsFromEntries(merged.entries) };
+}
+
+export function historyLoadFailed({
+  richFailed,
+  rawFailed,
+}: {
+  richFailed: boolean;
+  rawFailed: boolean;
+}): boolean {
+  return richFailed && rawFailed;
 }
 
 export function mergeHistorySources(

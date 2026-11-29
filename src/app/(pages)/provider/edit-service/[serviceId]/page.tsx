@@ -21,11 +21,17 @@ import {
 import { getMyStores } from "@/lib/services/stores-service";
 import { getStoredUser } from "@/lib/auth/token-storage";
 import {
-  getBookingsByService,
   cancelBooking,
+  getBookingsByService,
   requestRefund,
 } from "@/lib/services/bookings-service";
 import { sendBookingMessage } from "@/lib/services/messages-service";
+import {
+  cleanupActionForStatus,
+  serviceDeletionError,
+  serviceDeletionFailureMessage,
+  type CleanupFailure,
+} from "@/lib/booking/service-deletion";
 import { EditServiceHeader } from "../_components/edit-service-header";
 import { ServiceMainPhoto } from "../../add-service/_components/service-main-photo";
 import { ServiceInfoCard } from "../../add-service/_components/service-info-card";
@@ -308,7 +314,7 @@ export default function EditServicePage() {
     }
   };
 
-  // Delete — chama DELETE /api/v1/stores/{storeId}/services/{serviceId}
+  // Delete — cancela/reembolsa agendamentos antes de remover o serviço.
   const handleDeleteService = async () => {
     if (!storeId || !serviceId || isDeleting) return;
 
@@ -318,115 +324,107 @@ export default function EditServicePage() {
     const currentUser = getStoredUser();
     const senderId = currentUser?.id ?? storeId;
 
-    try {
-      // 1ª tentativa: excluir direto
-      try {
-        // Remove imagens da galeria antes (evita conflito de FK)
-        for (const img of additionalPhotos) {
-          if (img.id) {
-            try {
-              await deleteServiceImage(storeId, serviceId, img.id);
-            } catch {
-              // ignora — segue mesmo se imagem falhar
-            }
+    async function tryDelete() {
+      // Remove imagens da galeria antes (evita conflito de FK)
+      for (const img of additionalPhotos) {
+        if (img.id) {
+          try {
+            await deleteServiceImage(storeId!, serviceId!, img.id);
+          } catch {
+            // ignora — segue mesmo se imagem falhar
           }
         }
-        await deleteService(storeId, serviceId);
+      }
+      await deleteService(storeId!, serviceId!);
+    }
+
+    try {
+      try {
+        await tryDelete();
         setShowDeleteModal(false);
         router.push("/store/store-profile");
         return;
       } catch (firstErr) {
-        // Só tenta o fluxo de cancelamento se for 500 (bookings vinculados)
-        const is500 =
-          firstErr instanceof ApiError && firstErr.status >= 500;
-        if (!is500) throw firstErr;
+        // 500 normalmente indica FK de agendamentos: tenta a limpeza no front.
+        if (!(firstErr instanceof ApiError && firstErr.status >= 500)) {
+          setErrorMessage(
+            serviceDeletionError(
+              firstErr instanceof ApiError ? firstErr.status : null
+            )
+          );
+          setShowDeleteModal(false);
+          return;
+        }
       }
 
-      // 2ª tentativa: cancelar agendamentos, reembolsar e notificar clientes
-      setErrorMessage(null); // limpa msg anterior enquanto processa
-
-      let bookings: Awaited<ReturnType<typeof getBookingsByService>> = [];
+      let bookings: Awaited<ReturnType<typeof getBookingsByService>>;
       try {
         bookings = await getBookingsByService(serviceId);
       } catch {
-        // Se não conseguir buscar os agendamentos, lança erro final
-        throw new Error(
-          "Não foi possível buscar os agendamentos vinculados ao serviço."
+        setErrorMessage(
+          "Não foi possível buscar os agendamentos deste serviço. Tente novamente."
         );
+        setShowDeleteModal(false);
+        return;
       }
 
-      const ACTIVE_STATUSES = new Set([
-        "PENDING",
-        "CONFIRMED",
-        "AGENDADO",
-        "EM_ANDAMENTO",
-        "IN_PROGRESS",
-      ]);
+      const failures: CleanupFailure[] = [];
 
-      const activeBookings = bookings.filter((b) =>
-        ACTIVE_STATUSES.has(String(b.status).toUpperCase())
-      );
-
-      // Para cada agendamento ativo: cancelar → reembolsar → notificar
-      await Promise.allSettled(
-        activeBookings.map(async (booking) => {
-          const bookingId = booking.bookingId;
-          const clientId = booking.clientId;
+      await Promise.all(
+        bookings.map(async (booking) => {
+          const action = cleanupActionForStatus(booking.status);
+          if (action === "skip") return;
 
           try {
-            await cancelBooking(bookingId);
-          } catch {
-            // ignora — tenta reembolso mesmo assim
-          }
-
-          try {
-            await requestRefund(
-              bookingId,
-              "O serviço foi descontinuado pelo prestador. Reembolso solicitado automaticamente."
-            );
-          } catch {
-            // ignora — tenta mensagem mesmo assim
-          }
-
-          if (clientId) {
-            try {
-              await sendBookingMessage({
-                bookingId,
-                senderId,
-                receiverId: clientId,
-                content:
-                  `Olá! Lamentamos informar que o serviço "${serviceName}" foi descontinuado. ` +
-                  "O seu agendamento foi cancelado e o reembolso foi solicitado automaticamente. " +
-                  "Pedimos desculpas pelo inconveniente.",
-              });
-            } catch {
-              // ignora — mensagem é best-effort
+            if (action === "cancel") {
+              await cancelBooking(booking.bookingId);
+            } else {
+              await requestRefund(
+                booking.bookingId,
+                "O serviço foi descontinuado pela loja. Reembolso solicitado automaticamente."
+              );
             }
+
+            if (booking.clientId) {
+              try {
+                await sendBookingMessage({
+                  bookingId: booking.bookingId,
+                  senderId,
+                  receiverId: booking.clientId,
+                  content:
+                    action === "cancel"
+                      ? `O serviço "${serviceName}" foi descontinuado e seu agendamento foi cancelado.`
+                      : `O serviço "${serviceName}" foi descontinuado e o reembolso do seu agendamento concluído foi solicitado.`,
+                });
+              } catch {
+                // Aviso ao cliente é best-effort; não altera o resultado da limpeza.
+              }
+            }
+          } catch {
+            failures.push({ bookingId: booking.bookingId, action });
           }
         })
       );
 
-      // 3ª tentativa: excluir o serviço após limpeza
+      if (failures.length > 0) {
+        setErrorMessage(
+          serviceDeletionFailureMessage({ failures, deleteFailed: false })
+        );
+        setShowDeleteModal(false);
+        return;
+      }
+
       try {
         await deleteService(storeId, serviceId);
         setShowDeleteModal(false);
         router.push("/store/store-profile");
-      } catch (finalErr) {
-        const msg =
-          finalErr instanceof ApiError
-            ? `Não foi possível excluir o serviço (${finalErr.status}). Os agendamentos foram cancelados, mas o serviço permanece ativo.`
-            : "Erro ao excluir o serviço após cancelar os agendamentos.";
-        setErrorMessage(msg);
+      } catch {
+        setErrorMessage(
+          serviceDeletionFailureMessage({ failures, deleteFailed: true })
+        );
         setShowDeleteModal(false);
-        setIsDeleting(false);
       }
-    } catch (err) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : "Erro inesperado ao excluir o serviço.";
-      setErrorMessage(msg);
-      setShowDeleteModal(false);
+    } finally {
       setIsDeleting(false);
     }
   };

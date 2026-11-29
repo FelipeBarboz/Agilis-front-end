@@ -9,7 +9,7 @@ interface StoreAppointmentListProps {
   dayAppointments: StoreAppointment[];
   onConfirm: (id: string) => void;
   onComplete?: (id: string) => void;
-  onCancel: (id: string) => void;
+  onCancel?: (id: string) => void;
   onOpenDelayModal: (id?: string) => void;
 }
 

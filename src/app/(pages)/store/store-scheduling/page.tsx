@@ -40,6 +40,7 @@ function StoreSchedulingContent() {
   const [bookedDates, setBookedDates] = useState<string[]>([]);
   const [appointments, setAppointments] = useState<StoreAppointment[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [isNotifyDelayOpen, setIsNotifyDelayOpen] = useState(shouldOpenDelay || Boolean(queryAppointmentId));
   const [delayAppointmentId, setDelayAppointmentId] = useState<string | null>(queryAppointmentId);
 
@@ -171,6 +172,7 @@ function StoreSchedulingContent() {
   }
 
   async function handleCancel(id: string) {
+    setActionError(null);
     try {
       await cancelBooking(id);
       if (storeId) {
@@ -179,6 +181,9 @@ function StoreSchedulingContent() {
       }
     } catch (err) {
       console.warn("[StoreScheduling] Erro ao cancelar agendamento:", err);
+      setActionError(
+        "Não foi possível cancelar este agendamento. Tente novamente."
+      );
     }
   }
 
@@ -206,6 +211,12 @@ function StoreSchedulingContent() {
           <StoreSchedulingHeader
             onOpenDelayModal={() => handleOpenDelayModal()}
           />
+
+          {actionError && (
+            <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
+              {actionError}
+            </div>
+          )}
 
           {/* Calendário */}
           <StoreCalendar

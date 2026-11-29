@@ -47,6 +47,7 @@ export function PaymentStatusResult({
   const router = useRouter();
   const [payment, setPayment] = useState<PaymentStatus>(initialPayment);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [pollingTimedOut, setPollingTimedOut] = useState(false);
 
   const fetchCurrentStatus = useCallback(async () => {
     if (!bookingId) return;
@@ -64,7 +65,15 @@ export function PaymentStatusResult({
   // Polling a cada 5s por até 2 minutos para pagamentos PENDING ou IN_PROCESS
   useEffect(() => {
     if (!bookingId || payment.status === "APPROVED") return;
-    if (payment.status !== "PENDING" && payment.status !== "IN_PROCESS") return;
+    if (
+      payment.status !== "PENDING" &&
+      payment.status !== "AUTHORIZED" &&
+      payment.status !== "IN_PROCESS"
+    ) {
+      return;
+    }
+
+    setPollingTimedOut(false);
 
     const interval = setInterval(() => {
       void (async () => {
@@ -86,6 +95,7 @@ export function PaymentStatusResult({
 
     const timeout = setTimeout(() => {
       clearInterval(interval);
+      setPollingTimedOut(true);
     }, 120_000);
 
     return () => {
@@ -159,7 +169,7 @@ export function PaymentStatusResult({
   }
 
   // 2. Pendente ou Em Análise (Pix / Boleto)
-  if (status === "PENDING" || status === "IN_PROCESS") {
+  if (status === "PENDING" || status === "AUTHORIZED" || status === "IN_PROCESS") {
     return (
       <div className="w-full max-w-xl mx-auto flex flex-col gap-6">
         <button
@@ -213,8 +223,14 @@ export function PaymentStatusResult({
           </div>
 
           <div className="flex items-center justify-center gap-2 text-xs text-muted-foreground pt-1">
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
-            <span>Atualizando status em tempo real...</span>
+            {pollingTimedOut ? (
+              <span>O pagamento ainda está sendo processado. Verifique novamente em instantes.</span>
+            ) : (
+              <>
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                <span>Atualizando status em tempo real...</span>
+              </>
+            )}
           </div>
 
           <div className="flex flex-col sm:flex-row gap-3 pt-2">

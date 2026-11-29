@@ -21,9 +21,14 @@ import {
   savePendingPayment,
   type SavedPaymentState,
 } from "@/lib/services/payment-state";
-import { createBooking, getBookingById, type BookingPaymentMethod } from "@/lib/services/bookings-service";
+import { createBooking, type BookingPaymentMethod } from "@/lib/services/bookings-service";
 import { getServiceById } from "@/lib/services/services-service";
 import { validateCoupon } from "@/lib/services/coupons-service";
+import {
+  parsePriceParam,
+  resolveCheckoutIdentifiers,
+  statusRetryDecision,
+} from "@/lib/payment/checkout-flow";
 
 function mapPaymentMethodToApi(id: PaymentMethodId | null): BookingPaymentMethod {
   if (id === "pix") return "PIX";
@@ -35,16 +40,6 @@ interface AppointmentConfirmationCardProps {
   appointmentId: string;
 }
 
-const defaultMockAppointment = {
-  serviceName: "Análise e ajuste de parâmetros",
-  providerName: "Guilherme Farias",
-  date: "10/08 (Sexta-feira)",
-  time: "09:00",
-  address: "R. Cristiano Elisário Bilo, 40 - Parque Erasmo, Guarulhos",
-  price: 120,
-  bookingFee: 10,
-};
-
 export function AppointmentConfirmationCard({
   appointmentId: _appointmentId,
 }: AppointmentConfirmationCardProps) {
@@ -54,10 +49,7 @@ export function AppointmentConfirmationCard({
   // Status retornado pelo Mercado Pago (ex: ?status=success&bookingId=...)
   const statusParam =
     searchParams.get("status") ?? searchParams.get("collection_status");
-  const bookingIdFromUrl =
-    searchParams.get("bookingId") ??
-    searchParams.get("id") ??
-    (_appointmentId && _appointmentId.length > 0 ? _appointmentId : undefined);
+  // `id` do MP não é bookingId; o estado salvo só vale para o mesmo serviço.
   const mpPaymentId = mercadoPagoPaymentIdFromParams(searchParams);
 
   // Carrega estado salvo do sessionStorage para preservar os detalhes após o retorno do MP
@@ -67,7 +59,17 @@ export function AppointmentConfirmationCard({
     setSavedData(readPendingPayment());
   }, []);
 
-  const bookingId = bookingIdFromUrl ?? savedData?.bookingId ?? "";
+  const checkout = resolveCheckoutIdentifiers(
+    {
+      bookingId: searchParams.get("bookingId"),
+      serviceId: searchParams.get("serviceId"),
+      scheduledAt: searchParams.get("scheduledAt"),
+      status: statusParam,
+    },
+    savedData
+  );
+  const bookingId = checkout.bookingId;
+  const serviceIdFromUrl = checkout.serviceId;
 
   const [asyncServiceName, setAsyncServiceName] = useState<string>("");
   const [asyncProviderName, setAsyncProviderName] = useState<string>("");
@@ -75,16 +77,12 @@ export function AppointmentConfirmationCard({
   useEffect(() => {
     let isCancelled = false;
     const rawServiceName = searchParams.get("serviceName");
-    const rawServiceId = searchParams.get("serviceId");
-    const rawBookingId = bookingId;
+    const sid =
+      serviceIdFromUrl ||
+      (checkout.bookingId ? savedData?.serviceId ?? "" : "");
 
     async function resolveServiceDetails() {
       try {
-        let sid = rawServiceId;
-        if (!sid && rawBookingId) {
-          const booking = await getBookingById(rawBookingId);
-          if (booking?.serviceId) sid = booking.serviceId;
-        }
         if (sid) {
           const s = await getServiceById(sid);
           if (!isCancelled && s) {
@@ -104,7 +102,7 @@ export function AppointmentConfirmationCard({
     return () => {
       isCancelled = true;
     };
-  }, [searchParams, bookingId]);
+  }, [searchParams, checkout.bookingId, serviceIdFromUrl, savedData?.serviceId]);
 
   const rawUrlServiceName = searchParams.get("serviceName");
   const rawUrlProviderName = searchParams.get("providerName");
@@ -113,24 +111,20 @@ export function AppointmentConfirmationCard({
     (rawUrlServiceName && rawUrlServiceName !== "Serviço" ? rawUrlServiceName : null) ??
     (asyncServiceName ? asyncServiceName : null) ??
     (savedData?.serviceName && savedData.serviceName !== "Serviço" ? savedData.serviceName : null) ??
-    defaultMockAppointment.serviceName;
+    "";
 
   const providerName =
     rawUrlProviderName ??
     (asyncProviderName ? asyncProviderName : null) ??
     savedData?.providerName ??
     "";
-  const date =
-    searchParams.get("date") ?? savedData?.date ?? defaultMockAppointment.date;
-  const time =
-    searchParams.get("time") ?? savedData?.time ?? defaultMockAppointment.time;
-  const address =
-    searchParams.get("address") ??
-    savedData?.address ??
-    defaultMockAppointment.address;
-  const price =
-    Number(searchParams.get("price")) ||
-    (savedData?.price ?? defaultMockAppointment.price);
+  const date = searchParams.get("date") ?? savedData?.date ?? "";
+  const time = searchParams.get("time") ?? savedData?.time ?? "";
+  const address = searchParams.get("address") ?? savedData?.address ?? "";
+  const hasPrice =
+    Boolean(searchParams.get("price")?.trim()) || typeof savedData?.price === "number";
+  const price = parsePriceParam(searchParams.get("price"), savedData?.price, 0);
+  const detailsMissing = !serviceName || !date || !time || !address || !hasPrice;
 
   const [isPaymentModalOpen, setPaymentModalOpen] = useState(false);
   const [selectedPaymentId, setSelectedPaymentId] =
@@ -142,6 +136,7 @@ export function AppointmentConfirmationCard({
   const [paymentStatusData, setPaymentStatusData] = useState<PaymentStatus | null>(null);
   const [isCheckingStatus, setIsCheckingStatus] = useState<boolean>(Boolean(bookingId && statusParam));
   const [statusAttempt, setStatusAttempt] = useState(0);
+  const [statusError, setStatusError] = useState<string | null>(null);
 
   // Consulta o status real via GET /api/v1/payments/booking/{bookingId}?payment_id=...
   // O id do pagamento é necessário para o backend sincronizar com o MP se o webhook atrasar.
@@ -152,26 +147,39 @@ export function AppointmentConfirmationCard({
     if (!bookingId || !statusParam) return;
 
     setIsCheckingStatus(true);
+    setStatusError(null);
 
     async function checkStatus() {
-      let willRetry = false;
+      let decision = "show" as ReturnType<typeof statusRetryDecision>;
       try {
         const data = await getPaymentStatus(bookingId, mpPaymentId);
         if (isCancelled) return;
-        if (data?.status === "NOT_CREATED" && statusAttempt < 5) {
-          willRetry = true;
-        } else {
-          setPaymentStatusData(data);
-        }
+        decision = statusRetryDecision({
+          status: data?.status ?? null,
+          attempt: statusAttempt,
+          maxAttempts: 5,
+          transportError: false,
+        });
+        if (decision === "show") setPaymentStatusData(data);
       } catch (err) {
         console.warn("[Payment] Erro ao buscar status real do pagamento:", err);
-        if (!isCancelled && statusAttempt < 5) willRetry = true;
+        decision = statusRetryDecision({
+          status: null,
+          attempt: statusAttempt,
+          maxAttempts: 5,
+          transportError: true,
+        });
       } finally {
         if (!isCancelled) {
-          if (willRetry) {
+          if (decision === "retry") {
             retryTimer = setTimeout(() => setStatusAttempt((n) => n + 1), 1500);
           } else {
             setIsCheckingStatus(false);
+            if (decision === "fail") {
+              setStatusError(
+                "Não foi possível confirmar o pagamento. Consulte seu histórico antes de pagar novamente."
+              );
+            }
           }
         }
       }
@@ -188,7 +196,6 @@ export function AppointmentConfirmationCard({
   const [isManualSuccess, setIsManualSuccess] = useState(false);
 
   // Cupom de desconto
-  const serviceIdFromUrl = searchParams.get("serviceId") ?? "";
   const initialCouponFromUrl = (searchParams.get("couponCode") ?? "").trim().toUpperCase();
   const [appliedCouponCode, setAppliedCouponCode] = useState<string | null>(
     initialCouponFromUrl || null
@@ -244,6 +251,13 @@ export function AppointmentConfirmationCard({
   async function handleConfirm() {
     setErrorMessage(null);
 
+    if (checkout.error || detailsMissing) {
+      setErrorMessage(
+        checkout.error ?? "Detalhes do agendamento indisponíveis. Refaça o checkout."
+      );
+      return;
+    }
+
     // Se for Mercado Pago (ou método padrão)
     if (
       !selectedPaymentId ||
@@ -259,7 +273,7 @@ export function AppointmentConfirmationCard({
 
         // Se ainda não temos um bookingId, cria o agendamento no backend com método + cupom
         if (!effectiveBookingId) {
-          const scheduledAtParam = searchParams.get("scheduledAt");
+          const scheduledAtParam = checkout.scheduledAt;
           const rawDate = searchParams.get("date") ?? "";
           const rawTime = searchParams.get("time") ?? "14:00";
           const timeFormatted = rawTime.length === 5 ? `${rawTime}:00` : rawTime;
@@ -370,6 +384,28 @@ export function AppointmentConfirmationCard({
     );
   }
 
+  // 1b. Falha ao consultar o status: nunca libera um novo pagamento
+  if (statusError) {
+    return (
+      <div className="flex w-full flex-col items-center justify-center rounded-3xl bg-card border border-destructive/30 p-12 shadow-xs text-center my-8">
+        <AlertCircle className="h-8 w-8 text-destructive mb-3" />
+        <h3 className="text-base font-bold text-foreground">Pagamento em verificação</h3>
+        <p className="text-xs text-muted-foreground mt-1 max-w-md">{statusError}</p>
+        <button
+          type="button"
+          onClick={() => {
+            setStatusError(null);
+            setStatusAttempt(0);
+          }}
+          className="mt-4 inline-flex items-center gap-2 rounded-lg border border-primary px-4 py-2 text-xs font-semibold text-primary hover:bg-primary/10 cursor-pointer"
+        >
+          <RefreshCw className="h-4 w-4" />
+          Tentar novamente
+        </button>
+      </div>
+    );
+  }
+
   // 2. Tela de resultado baseado no status real da API
   if (paymentStatusData && paymentStatusData.status !== "NOT_CREATED") {
     return (
@@ -418,6 +454,12 @@ export function AppointmentConfirmationCard({
   return (
     <>
       <PaymentHeader onBack={() => router.back()} />
+
+      {(checkout.error || detailsMissing) && (
+        <div role="alert" className="mb-6 rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
+          {checkout.error ?? "Detalhes do agendamento indisponíveis. Refaça o checkout."}
+        </div>
+      )}
 
       {/* Banner de erro ou recusa */}
       {errorMessage && (

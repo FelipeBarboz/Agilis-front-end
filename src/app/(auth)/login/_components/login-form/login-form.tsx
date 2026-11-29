@@ -9,6 +9,7 @@ import { GoogleButton } from "@/components/google-button";
 import { loginSchema, type LoginFormData } from "@/lib/validations/login";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/auth/auth-context";
+import { safeRedirectPath } from "@/lib/auth/auth-fallbacks";
 import { EmailField } from "./email-field";
 import { PasswordField } from "./password-field";
 import { ForgotPasswordLink } from "./forgot-password-link";
@@ -38,8 +39,7 @@ function LoginFormInner() {
     try {
       setErrorMessage(null);
       await login(data.email, data.password);
-      const redirectUrl = searchParams.get("redirect") || "/home";
-      router.push(redirectUrl);
+      router.push(safeRedirectPath(searchParams.get("redirect")));
       router.refresh();
     } catch (error: unknown) {
       console.error("[Login] Erro ao autenticar:", error);
@@ -59,7 +59,7 @@ function LoginFormInner() {
     }
   }
 
-  const redirectUrl = searchParams.get("redirect") ?? undefined;
+  const redirectUrl = safeRedirectPath(searchParams.get("redirect"));
 
   return (
     <div className="flex flex-col gap-4">

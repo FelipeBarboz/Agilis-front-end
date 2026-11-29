@@ -1,6 +1,7 @@
 import { api } from "@/lib/api";
-import { type Service, mockServices } from "@/lib/mocks/services";
-import { superPinturasServices } from "@/lib/mocks/stores";
+import { requestServicesSearch } from "./services-search";
+import { type Service } from "@/lib/mocks/services";
+import { requireApiServiceDetail } from "./service-detail";
 import { fetchReviewsByReviewedId } from "@/lib/services/reviews-service";
 
 export interface ServiceSearchItem {
@@ -345,32 +346,11 @@ export async function fetchServicesSearch(
   const queryString = query.toString();
   const endpoint = `/api/v1/services/search${queryString ? `?${queryString}` : ""}`;
 
-  try {
-    const res = await api<ServicesSearchResponse>(endpoint);
-    if (res && Array.isArray(res.items)) {
-      return res;
-    }
-    // Caso a API retorne diretamente um array de itens
-    if (Array.isArray(res)) {
-      return {
-        items: res as ServiceSearchItem[],
-        totalElements: (res as ServiceSearchItem[]).length,
-        totalPages: Math.ceil((res as ServiceSearchItem[]).length / limit),
-      };
-    }
-    return {
-      items: [],
-      totalElements: 0,
-      totalPages: 0,
-    };
-  } catch (err) {
-    console.warn("[Services] Erro ao buscar serviços na API real:", err);
-    return {
-      items: [],
-      totalElements: 0,
-      totalPages: 0,
-    };
-  }
+  return await requestServicesSearch<ServiceSearchItem>(
+    endpoint,
+    (url) => api<unknown>(url),
+    limit
+  );
 }
 
 /**
@@ -378,45 +358,10 @@ export async function fetchServicesSearch(
  * GET /api/v1/services/{id}
  */
 export async function fetchServiceById(id: string): Promise<ServiceDetailDTO> {
-  try {
-    const res = await api<ServiceDetailDTO>(`/api/v1/services/${id}`);
-    if (res?.id) {
-      return res;
-    }
-    throw new Error("Formato inválido retornado pela API");
-  } catch (err) {
-    console.warn(`[Services] Falha ao consultar /api/v1/services/${id}, buscando fallback local:`, err);
-    const allMocks = [...mockServices, ...superPinturasServices];
-    const mock = allMocks.find((s) => s.id === id);
-    if (mock) {
-      return {
-        id: mock.id,
-        storeId: mock.storeId,
-        unitId: mock.unitId ?? mock.storeId,
-        title: mock.title,
-        description: mock.description,
-        price: mock.price.inicial,
-        priceType: mock.priceType,
-        durationMinutes: mock.durationMinutes,
-        category: mock.category.toUpperCase(),
-        createdAt: mock.createdAt,
-        hasPriceTiers: mock.packages.length > 1,
-        avgRating: mock.rating,
-        rating: mock.rating,
-        reviewCount: mock.reviewCount,
-        totalServices: mock.totalServices,
-        city: mock.city,
-        state: mock.state,
-        thumbnailUrl: mock.images[0]?.url ?? "",
-        images: mock.images,
-        storeName: mock.company,
-        company: mock.company,
-        availability: mock.availability,
-        packages: mock.packages,
-      };
-    }
-    throw err;
-  }
+  const res = await api<ServiceDetailDTO>(
+    `/api/v1/services/${encodeURIComponent(id)}`
+  );
+  return requireApiServiceDetail(res);
 }
 
 /**

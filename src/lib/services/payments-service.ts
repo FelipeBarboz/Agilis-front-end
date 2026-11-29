@@ -1,5 +1,6 @@
 import { api } from "@/lib/api";
 import { paymentStatusPath } from "./payment-status-query";
+import { parsePaymentStatus } from "./payment-status";
 
 export interface CreatePreferenceRequest {
   bookingId: string;
@@ -21,6 +22,7 @@ export type PaymentPreferenceResponseDTO = PreferenceResponse;
 
 export type PaymentStatusCode =
   | "NOT_CREATED"
+  | "AUTHORIZED"
   | "PENDING"
   | "APPROVED"
   | "REJECTED"
@@ -88,5 +90,10 @@ export async function getPaymentStatus(
   bookingId: string,
   paymentId?: string | null
 ): Promise<PaymentStatus> {
-  return await api<PaymentStatus>(paymentStatusPath(bookingId, paymentId));
+  const data = await api<unknown>(paymentStatusPath(bookingId, paymentId));
+  const status = parsePaymentStatus(data);
+  if (!status) {
+    throw new Error("Resposta inválida ao consultar o status do pagamento.");
+  }
+  return status;
 }

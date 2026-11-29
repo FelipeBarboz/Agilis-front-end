@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { verifyAuthSession, getStoredToken } from "@/lib/auth/auth-service";
+import { clearStoredSession, verifyAuthSession } from "@/lib/auth/auth-service";
 import { useAuth } from "@/lib/auth/auth-context";
 
 interface AuthGuardProps {
@@ -13,29 +13,24 @@ export function AuthGuard({ children }: AuthGuardProps) {
   const [isVerifying, setIsVerifying] = useState(true);
   const router = useRouter();
   const pathname = usePathname();
-  const { isAuthenticated: contextIsAuth, isLoading: contextLoading } = useAuth();
+  const { isLoading: contextLoading } = useAuth();
 
   useEffect(() => {
     let isMounted = true;
 
     async function checkAuth() {
-      // Se já possui token no storage/cookie ou já está autenticado no contexto
-      if (contextIsAuth || Boolean(getStoredToken())) {
-        if (isMounted) setIsVerifying(false);
-        return;
-      }
-
-      // Validação assíncrona com fallback
+      // Token salvo não prova sessão válida: sempre consulta o Supabase.
       const { isAuthenticated } = await verifyAuthSession();
 
       if (!isMounted) return;
 
-      if (!isAuthenticated && !contextIsAuth && !getStoredToken()) {
-        const loginUrl = `/login?redirect=${encodeURIComponent(pathname)}`;
-        router.replace(loginUrl);
-      } else {
-        setIsVerifying(false);
+      if (!isAuthenticated) {
+        clearStoredSession();
+        router.replace(`/login?redirect=${encodeURIComponent(pathname)}`);
+        return;
       }
+
+      setIsVerifying(false);
     }
 
     if (!contextLoading) {
@@ -45,7 +40,7 @@ export function AuthGuard({ children }: AuthGuardProps) {
     return () => {
       isMounted = false;
     };
-  }, [pathname, router, contextIsAuth, contextLoading]);
+  }, [pathname, router, contextLoading]);
 
   if (isVerifying) {
     return (

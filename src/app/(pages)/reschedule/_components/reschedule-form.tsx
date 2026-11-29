@@ -16,8 +16,9 @@ import {
   cancelBooking,
   type BookingDetailDTO,
 } from "@/lib/services/bookings-service";
-import { getServiceById } from "@/lib/services/services-service";
 import { mapBookingDetailToHistoryEntry } from "@/lib/utils/booking-detail-mapper";
+import { bookingLoadError, visibleBooking } from "@/lib/utils/booking-access";
+import { rescheduleWarning } from "@/lib/booking/reschedule-outcome";
 import { useAuth } from "@/lib/auth/auth-context";
 import type { HistoryEntry } from "@/types/history";
 import { Button } from "@/components/ui/button";
@@ -43,6 +44,7 @@ export function RescheduleForm() {
   const [isSuccess, setIsSuccess] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [warningMessage, setWarningMessage] = useState<string | null>(null);
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -58,74 +60,20 @@ export function RescheduleForm() {
     async function loadBookingData() {
       setIsLoading(true);
       try {
-        const [detailRes, simpleRes] = await Promise.allSettled([
-          getBookingDetail(id!),
-          getBookingById(id!),
-        ]);
-
-        if (isCancelled) return;
-
-        const simple =
-          simpleRes.status === "fulfilled" ? simpleRes.value : null;
-        if (simple) setBooking(simple);
-
-        if (detailRes.status === "fulfilled" && detailRes.value) {
-          setEntry(mapBookingDetailToHistoryEntry(detailRes.value));
-          return;
-        }
-
-        if (simple) {
-          let serviceTitle = simple.serviceTitle ?? "Serviço";
-          let companyName = "Prestador Agilis";
-          let imageUrl =
-            "https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=800";
-          let price = 0;
-          let category = "Geral";
-
-          if (simple.serviceId) {
-            try {
-              const s = await getServiceById(simple.serviceId);
-              if (s) {
-                serviceTitle = s.title;
-                companyName = s.company ?? companyName;
-                imageUrl = s.images[0]?.url ?? imageUrl;
-                price = s.price.inicial ?? price;
-                category = s.category ?? category;
-              }
-            } catch {
-              // Mantém valores básicos
-            }
-          }
-
-          const dateObj = new Date(simple.scheduledAt);
-          const timeStr = !isNaN(dateObj.getTime())
-            ? dateObj.toLocaleTimeString("pt-BR", {
-                hour: "2-digit",
-                minute: "2-digit",
-              })
-            : "14:00";
-          const formattedDate = !isNaN(dateObj.getTime())
-            ? dateObj.toLocaleDateString("pt-BR")
-            : simple.scheduledAt;
-
-          if (!isCancelled) {
-            setEntry({
-              id: simple.bookingId,
-              serviceName: serviceTitle,
-              imageUrl,
-              counterpartName: companyName,
-              counterpartRole: "prestador",
-              date: formattedDate,
-              time: timeStr,
-              price,
-              bookingFee: 0,
-              status: "agendado",
-              category,
-            });
+        // /detail autoriza; o endpoint simples só é lido depois disso.
+        const detail = await getBookingDetail(id!);
+        const allowed = visibleBooking({ detail });
+        if (!isCancelled && allowed) {
+          setEntry(mapBookingDetailToHistoryEntry(allowed));
+          try {
+            const simple = await getBookingById(id!);
+            if (!isCancelled && simple) setBooking(simple);
+          } catch {
+            // Mantém os dados autorizados do detalhe.
           }
         }
       } catch (err) {
-        console.warn("[Reschedule] Erro ao buscar agendamento pelo ID:", err);
+        console.warn("[Reschedule] Agendamento indisponível ou sem acesso:", err);
       } finally {
         if (!isCancelled) {
           setIsLoading(false);
@@ -173,11 +121,17 @@ export function RescheduleForm() {
           : "Reagendamento de serviço",
       });
 
-      // Cancela o agendamento anterior
+      // Cancela o agendamento anterior; se falhar, avisa em vez de esconder.
+      let cancelFailed = false;
       if (id) {
-        await cancelBooking(id);
+        try {
+          await cancelBooking(id);
+        } catch (err) {
+          cancelFailed = true;
+          console.warn("[Reschedule] Falha ao cancelar agendamento anterior:", err);
+        }
       }
-
+      setWarningMessage(rescheduleWarning(cancelFailed));
       setIsSuccess(true);
     } catch (err) {
       console.warn("[Reschedule] Erro ao processar reagendamento:", err);
@@ -210,7 +164,7 @@ export function RescheduleForm() {
       <div className="w-full max-w-2xl rounded-2xl border border-border bg-background p-8 text-center space-y-4">
         <AlertCircle className="mx-auto size-8 text-muted-foreground" />
         <p className="text-base font-semibold text-foreground">
-          Agendamento não encontrado
+          {bookingLoadError(false)}
         </p>
         <p className="text-sm text-muted-foreground">
           Selecione um agendamento válido no seu histórico para reagendar.
@@ -228,12 +182,19 @@ export function RescheduleForm() {
 
   if (isSuccess) {
     return (
-      <RescheduleSuccess
-        entry={entry}
-        selectedDate={selectedDate}
-        selectedTime={selectedTime}
-        onBack={() => router.push("/history")}
-      />
+      <div className="space-y-4">
+        {warningMessage && (
+          <div role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-700">
+            {warningMessage}
+          </div>
+        )}
+        <RescheduleSuccess
+          entry={entry}
+          selectedDate={selectedDate}
+          selectedTime={selectedTime}
+          onBack={() => router.push("/history")}
+        />
+      </div>
     );
   }
 
