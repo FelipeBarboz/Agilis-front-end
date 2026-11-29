@@ -15,6 +15,12 @@ import {
   getPaymentStatus,
   type PaymentStatus,
 } from "@/lib/services/payments-service";
+import { mercadoPagoPaymentIdFromParams } from "@/lib/services/payment-status-query";
+import {
+  readPendingPayment,
+  savePendingPayment,
+  type SavedPaymentState,
+} from "@/lib/services/payment-state";
 import { createBooking, getBookingById, type BookingPaymentMethod } from "@/lib/services/bookings-service";
 import { getServiceById } from "@/lib/services/services-service";
 import { validateCoupon } from "@/lib/services/coupons-service";
@@ -39,20 +45,6 @@ const defaultMockAppointment = {
   bookingFee: 10,
 };
 
-const STORAGE_KEY = "agilis:pending-payment";
-
-interface SavedPaymentState {
-  bookingId: string;
-  serviceId?: string;
-  serviceName: string;
-  providerName: string;
-  date: string;
-  time: string;
-  address: string;
-  price: number;
-  total: number;
-}
-
 export function AppointmentConfirmationCard({
   appointmentId: _appointmentId,
 }: AppointmentConfirmationCardProps) {
@@ -66,17 +58,13 @@ export function AppointmentConfirmationCard({
     searchParams.get("bookingId") ??
     searchParams.get("id") ??
     (_appointmentId && _appointmentId.length > 0 ? _appointmentId : undefined);
+  const mpPaymentId = mercadoPagoPaymentIdFromParams(searchParams);
 
   // Carrega estado salvo do sessionStorage para preservar os detalhes após o retorno do MP
   const [savedData, setSavedData] = useState<SavedPaymentState | null>(null);
 
   useEffect(() => {
-    try {
-      const raw = sessionStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        setSavedData(JSON.parse(raw) as SavedPaymentState);
-      }
-    } catch {}
+    setSavedData(readPendingPayment());
   }, []);
 
   const bookingId = bookingIdFromUrl ?? savedData?.bookingId ?? "";
@@ -153,31 +141,49 @@ export function AppointmentConfirmationCard({
   // Status real do pagamento vindo da API
   const [paymentStatusData, setPaymentStatusData] = useState<PaymentStatus | null>(null);
   const [isCheckingStatus, setIsCheckingStatus] = useState<boolean>(Boolean(bookingId && statusParam));
+  const [statusAttempt, setStatusAttempt] = useState(0);
 
-  // Consulta o status real via GET /api/v1/payments/booking/{bookingId} se houver status ou retorno do MP
+  // Consulta o status real via GET /api/v1/payments/booking/{bookingId}?payment_id=...
+  // O id do pagamento é necessário para o backend sincronizar com o MP se o webhook atrasar.
   useEffect(() => {
     let isCancelled = false;
-    if (bookingId && statusParam) {
-      setIsCheckingStatus(true);
-      getPaymentStatus(bookingId)
-        .then((data) => {
-          if (!isCancelled && data) {
-            setPaymentStatusData(data);
-          }
-        })
-        .catch((err) => {
-          console.warn("[Payment] Erro ao buscar status real do pagamento:", err);
-        })
-        .finally(() => {
-          if (!isCancelled) {
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+
+    if (!bookingId || !statusParam) return;
+
+    setIsCheckingStatus(true);
+
+    async function checkStatus() {
+      let willRetry = false;
+      try {
+        const data = await getPaymentStatus(bookingId, mpPaymentId);
+        if (isCancelled) return;
+        if (data?.status === "NOT_CREATED" && statusAttempt < 5) {
+          willRetry = true;
+        } else {
+          setPaymentStatusData(data);
+        }
+      } catch (err) {
+        console.warn("[Payment] Erro ao buscar status real do pagamento:", err);
+        if (!isCancelled && statusAttempt < 5) willRetry = true;
+      } finally {
+        if (!isCancelled) {
+          if (willRetry) {
+            retryTimer = setTimeout(() => setStatusAttempt((n) => n + 1), 1500);
+          } else {
             setIsCheckingStatus(false);
           }
-        });
+        }
+      }
     }
+
+    void checkStatus();
+
     return () => {
       isCancelled = true;
+      if (retryTimer) clearTimeout(retryTimer);
     };
-  }, [bookingId, statusParam]);
+  }, [bookingId, statusParam, mpPaymentId, statusAttempt]);
 
   const [isManualSuccess, setIsManualSuccess] = useState(false);
 
@@ -298,9 +304,7 @@ export function AppointmentConfirmationCard({
           price,
           total,
         };
-        try {
-          sessionStorage.setItem(STORAGE_KEY, JSON.stringify(payloadToSave));
-        } catch {}
+        savePendingPayment(payloadToSave);
 
         // Passo 2: Gerar a preferência de pagamento no Mercado Pago
         const preference = await createPaymentPreference(effectiveBookingId);
@@ -323,7 +327,7 @@ export function AppointmentConfirmationCard({
           const msg = anyErr.message ?? "Não foi possível iniciar o pagamento.";
           setErrorMessage(msg);
           if (msg.includes("já foi confirmado e pago") && bookingId) {
-            void getPaymentStatus(bookingId).then((st) => {
+            void getPaymentStatus(bookingId, mpPaymentId).then((st) => {
               if (st) setPaymentStatusData(st);
             });
           }
@@ -372,6 +376,7 @@ export function AppointmentConfirmationCard({
       <PaymentStatusResult
         initialPayment={paymentStatusData}
         bookingId={bookingId}
+        paymentId={mpPaymentId}
         serviceName={serviceName}
         providerName={providerName}
         date={date}
@@ -381,7 +386,10 @@ export function AppointmentConfirmationCard({
           setPaymentStatusData(null);
           setErrorMessage(null);
           if (bookingId) {
-            router.replace(`/payment?bookingId=${bookingId}`);
+            const retryQuery = new URLSearchParams({ bookingId });
+            if (statusParam) retryQuery.set("status", statusParam);
+            if (mpPaymentId) retryQuery.set("payment_id", mpPaymentId);
+            router.replace(`/payment?${retryQuery.toString()}`);
           }
         }}
       />

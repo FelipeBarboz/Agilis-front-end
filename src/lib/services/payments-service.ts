@@ -1,4 +1,5 @@
 import { api } from "@/lib/api";
+import { paymentStatusPath } from "./payment-status-query";
 
 export interface CreatePreferenceRequest {
   bookingId: string;
@@ -35,6 +36,8 @@ export interface PaymentStatus {
   mercadoPagoPaymentId: string | null;
   mercadoPagoPreferenceId: string | null;
   status: PaymentStatusCode;
+  /** Status do agendamento no backend (PENDING, CONFIRMED, ...). */
+  bookingStatus?: string | null;
   amount: number;
   paymentMethod: string | null;
   paymentType: string | null;
@@ -81,8 +84,9 @@ export async function createPaymentPreference(
  * Consulta o status real do pagamento do agendamento:
  * GET /api/v1/payments/booking/{bookingId}
  */
-export async function getPaymentStatus(bookingId: string): Promise<PaymentStatus> {
-  return await api<PaymentStatus>(
-    `/api/v1/payments/booking/${encodeURIComponent(bookingId)}`
-  );
+export async function getPaymentStatus(
+  bookingId: string,
+  paymentId?: string | null
+): Promise<PaymentStatus> {
+  return await api<PaymentStatus>(paymentStatusPath(bookingId, paymentId));
 }

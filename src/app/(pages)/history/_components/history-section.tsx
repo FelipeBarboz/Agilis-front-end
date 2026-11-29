@@ -5,22 +5,68 @@ import { HistoryFilters, type HistoryFilterValue } from "./history-filters";
 import { HistoryList } from "./history-list";
 import { HistoryDetailModal } from "./history-detail-modal";
 import { ReviewModal } from "./review-modal";
-import { type HistoryEntry, type HistoryStatus } from "../../../../types/history";
+import { type HistoryEntry } from "../../../../types/history";
 import {
+  getBookingById,
   getBookingHistory,
   getMyBookings,
   type BookingHistoryResponse,
+  type MyBookingItemDTO,
 } from "@/lib/services/bookings-service";
 import { getServiceById } from "@/lib/services/services-service";
 import { fetchReviewByBookingId, type ReviewDTO } from "@/lib/services/reviews-service";
+import { readPendingPayment } from "@/lib/services/payment-state";
+import {
+  mapBookingStatus,
+  mergeHistorySources,
+  shouldLoadFallback,
+  type HistoryCounts,
+} from "../_lib/history-data";
 import { Loader2 } from "lucide-react";
 
-function mapBookingStatus(status: string): HistoryStatus {
-  const s = (status ?? "").toUpperCase();
-  if (s.includes("CANCEL")) return "cancelado";
-  if (s.includes("COMPLET") || s.includes("CONCLU")) return "concluido";
-  if (s.includes("PROGRESS") || s.includes("EXEC") || s.includes("ANDAMENTO")) return "em_andamento";
-  return "agendado"; // PENDING, CONFIRMED, AGENDADO, etc.
+async function myBookingToEntry(b: MyBookingItemDTO): Promise<HistoryEntry> {
+  let serviceTitle = b.serviceTitle ?? "Serviço";
+  let companyName = "Prestador Agilis";
+  let imageUrl =
+    "https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=800";
+  let price = 120;
+  let category = "Geral";
+
+  if (b.serviceId) {
+    try {
+      const s = await getServiceById(b.serviceId);
+      if (s) {
+        serviceTitle = s.title;
+        companyName = s.company ?? companyName;
+        imageUrl = s.images[0]?.url ?? imageUrl;
+        price = s.price.inicial ?? price;
+        category = s.category ?? category;
+      }
+    } catch {}
+  }
+
+  const dateObj = new Date(b.scheduledAt);
+  const timeStr = !isNaN(dateObj.getTime())
+    ? dateObj.toLocaleTimeString("pt-BR", {
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "14:00";
+
+  return {
+    id: b.bookingId,
+    serviceId: b.serviceId,
+    serviceName: serviceTitle,
+    imageUrl,
+    counterpartName: companyName,
+    counterpartRole: "prestador" as const,
+    date: b.scheduledAt,
+    time: timeStr,
+    price,
+    bookingFee: 5,
+    status: mapBookingStatus(b.status),
+    category,
+  };
 }
 
 export function HistorySection() {
@@ -30,13 +76,7 @@ export function HistorySection() {
   const [reviewEntry, setReviewEntry] = useState<HistoryEntry | null>(null);
   const [reviewedMap, setReviewedMap] = useState<Record<string, ReviewDTO>>({});
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
-  const [backendCounts, setBackendCounts] = useState<{
-    total: number;
-    agendado: number;
-    emAndamento: number;
-    concluido: number;
-    cancelado: number;
-  } | null>(null);
+  const [historyCounts, setHistoryCounts] = useState<HistoryCounts | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
@@ -44,110 +84,66 @@ export function HistorySection() {
 
     async function loadClientBookings() {
       setIsLoading(true);
+      let rich: BookingHistoryResponse | null = null;
+
       try {
-        // Tenta buscar pelo endpoint rico GET /api/v1/bookings/history?role=CLIENT&statusFilter=TODOS
-        const historyData: BookingHistoryResponse = await getBookingHistory({
+        rich = await getBookingHistory({
           role: "CLIENT",
           statusFilter: "TODOS",
         });
-
-        if (!isCancelled && historyData?.items) {
-          setBackendCounts(historyData.counts);
-
-          const mapped: HistoryEntry[] = historyData.items.map((item) => {
-            const timeFormatted = item.time ? item.time.slice(0, 5) : "14:00";
-            return {
-              id: item.bookingId,
-              serviceName: item.serviceTitle,
-              imageUrl:
-                item.thumbnailUrl ||
-                "https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=800",
-              counterpartName: item.otherPartyName || "Prestador Agilis",
-              counterpartRole: "prestador" as const,
-              date: item.date,
-              time: timeFormatted,
-              price: item.price,
-              bookingFee: 5,
-              status: mapBookingStatus(item.status),
-              category: item.category || "Geral",
-            };
-          });
-
-          // Inicializa favoritos retornados pelo backend
-          const favSet = new Set<string>();
-          historyData.items.forEach((it) => {
-            if (it.isFavorited) favSet.add(it.bookingId);
-          });
-          setFavorites(favSet);
-
-          setEntries(mapped);
-          setIsLoading(false);
-          return;
-        }
       } catch (err) {
-        console.warn("[History] Erro na API rica de histórico, tentando fallback my bookings:", err);
+        console.warn("[History] Erro na API rica de histórico, tentando fallback:", err);
       }
 
-      // Fallback para getMyBookings caso a rota de histórico ainda não esteja disponível no backend local
-      try {
-        const bookings = await getMyBookings();
-        if (Array.isArray(bookings)) {
-          const enriched: HistoryEntry[] = await Promise.all(
-            bookings.map(async (b) => {
-              let serviceTitle = b.serviceTitle ?? "Serviço";
-              let companyName = "Prestador Agilis";
-              let imageUrl =
-                "https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=800";
-              let price = 120;
-              let category = "Geral";
+      // O booking pago é salvo no retorno do MP; garante que apareça mesmo se
+      // a visão rica do cliente ainda não o trouxer.
+      const pendingBookingId = readPendingPayment()?.bookingId ?? null;
+      const richIds = new Set(rich?.items?.map((item) => item.bookingId) ?? []);
+      const needsFallback =
+        shouldLoadFallback(rich) ||
+        Boolean(pendingBookingId && !richIds.has(pendingBookingId));
 
-              if (b.serviceId) {
-                try {
-                  const s = await getServiceById(b.serviceId);
-                  if (s) {
-                    serviceTitle = s.title;
-                    companyName = s.company ?? companyName;
-                    imageUrl = s.images[0]?.url ?? imageUrl;
-                    price = s.price.inicial ?? price;
-                    category = s.category ?? category;
-                  }
-                } catch {}
-              }
+      const fallbackEntries: HistoryEntry[] = [];
+      let myBookings: MyBookingItemDTO[] = [];
 
-              const dateObj = new Date(b.scheduledAt);
-              const timeStr = !isNaN(dateObj.getTime())
-                ? dateObj.toLocaleTimeString("pt-BR", {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })
-                : "14:00";
+      if (needsFallback) {
+        try {
+          const bookings = await getMyBookings();
+          myBookings = Array.isArray(bookings) ? bookings : [];
+          fallbackEntries.push(...(await Promise.all(myBookings.map(myBookingToEntry))));
+        } catch (fallbackErr) {
+          console.warn("[History] Erro no fallback de agendamentos:", fallbackErr);
+        }
 
-              return {
-                id: b.bookingId,
-                serviceId: b.serviceId,
-                serviceName: serviceTitle,
-                imageUrl,
-                counterpartName: companyName,
-                counterpartRole: "prestador" as const,
-                date: b.scheduledAt,
-                time: timeStr,
-                price,
-                bookingFee: 5,
-                status: mapBookingStatus(b.status),
-                category,
-              };
-            })
-          );
-
-          if (!isCancelled) {
-            setEntries(enriched);
+        if (pendingBookingId && !myBookings.some((b) => b.bookingId === pendingBookingId)) {
+          try {
+            const booking = await getBookingById(pendingBookingId);
+            if (booking) {
+              fallbackEntries.push(
+                await myBookingToEntry({
+                  bookingId: booking.bookingId,
+                  clientId: booking.clientId ?? "",
+                  serviceId: booking.serviceId ?? "",
+                  scheduledAt: booking.scheduledAt,
+                  status: booking.status,
+                  serviceTitle: booking.serviceTitle,
+                })
+              );
+            }
+          } catch (bookingErr) {
+            console.warn("[History] Erro ao carregar agendamento do pagamento:", bookingErr);
           }
         }
-      } catch (fallbackErr) {
-        console.warn("[History] Erro no fallback de agendamentos:", fallbackErr);
-        if (!isCancelled) setEntries([]);
-      } finally {
-        if (!isCancelled) setIsLoading(false);
+      }
+
+      const merged = mergeHistorySources(rich, fallbackEntries);
+      if (!isCancelled) {
+        setHistoryCounts(merged.counts);
+        setFavorites(
+          new Set((rich?.items ?? []).filter((item) => item.isFavorited).map((item) => item.bookingId))
+        );
+        setEntries(merged.entries);
+        setIsLoading(false);
       }
     }
 
@@ -159,13 +155,13 @@ export function HistorySection() {
   }, []);
 
   const filterCounts = useMemo(() => {
-    if (backendCounts) {
+    if (historyCounts) {
       return {
-        todos: backendCounts.total,
-        agendado: backendCounts.agendado,
-        em_andamento: backendCounts.emAndamento,
-        concluido: backendCounts.concluido,
-        cancelado: backendCounts.cancelado,
+        todos: historyCounts.todos,
+        agendado: historyCounts.agendado,
+        em_andamento: historyCounts.em_andamento,
+        concluido: historyCounts.concluido,
+        cancelado: historyCounts.cancelado,
       };
     }
 
@@ -184,7 +180,7 @@ export function HistorySection() {
     }
 
     return counts;
-  }, [entries, backendCounts]);
+  }, [entries, historyCounts]);
 
   const filteredEntries = useMemo(() => {
     if (filter === "todos") return entries;
