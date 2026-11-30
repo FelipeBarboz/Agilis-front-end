@@ -2,12 +2,11 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { Star, Heart, CalendarClock, MapPin } from "lucide-react";
+import { Star, Heart, CalendarClock, MapPin, Image as ImageIcon } from "lucide-react";
 import { motion } from "motion/react";
 import { useState, useEffect } from "react";
 import { type Service } from "@/lib/mocks/services";
 import { Card } from "@/components/ui/card";
-import { getFallbackImagesForCategory } from "@/lib/services/services-service";
 import {
   addFavorite,
   removeFavorite,
@@ -34,14 +33,12 @@ export function ServiceCard({ service, index }: ServiceCardProps) {
     return () => window.removeEventListener(FAVORITES_CHANGED, onFavoritesChanged);
   }, [service.id]);
 
-  const fallbackUrl =
-    getFallbackImagesForCategory(service.category, service.id)[0]?.url ??
-    "https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=800";
-  const [imgUrl, setImgUrl] = useState(
+  const initialImgUrl =
     service.images[0]?.url && service.images[0].url.trim().length > 0
       ? service.images[0].url
-      : fallbackUrl
-  );
+      : "";
+  const [imgUrl, setImgUrl] = useState(initialImgUrl);
+  const [imgError, setImgError] = useState(false);
 
   const companyName = service.company || "Prestador Agilis";
   const initial = companyName[0] ? companyName[0].toUpperCase() : "A";
@@ -63,15 +60,22 @@ export function ServiceCard({ service, index }: ServiceCardProps) {
               className="block relative h-full w-full focus-visible:outline-none"
               tabIndex={-1}
             >
-              {imgUrl && (
+              {imgUrl && !imgError ? (
                 <Image
                   src={imgUrl}
                   alt={service.title}
                   fill
                   sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                  onError={() => setImgUrl(fallbackUrl)}
+                  onError={() => {
+                    setImgError(true);
+                    setImgUrl("");
+                  }}
                   className="object-cover transition-transform duration-300 group-hover:scale-105"
                 />
+              ) : (
+                <div className="flex h-full w-full items-center justify-center bg-muted text-muted-foreground/40">
+                  <ImageIcon className="size-8" />
+                </div>
               )}
             </Link>
 

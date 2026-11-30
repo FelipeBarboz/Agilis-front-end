@@ -1,5 +1,9 @@
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import type { MemberRole } from "@/lib/services/store-members-service";
+import {
+  createInviteRequestBody,
+  shouldRetryInviteWithoutPosition,
+} from "./invite-payload";
 
 // ==========================================
 // Tipos de Convites da Loja
@@ -23,6 +27,7 @@ export interface StoreInviteDTO {
 
 export interface CreateStoreInvitePayload {
   role: InviteRole;
+  positionId?: string;
   expirationDays?: number;
   maxUses?: number;
 }
@@ -46,6 +51,9 @@ export interface PublicStoreInviteDTO {
   storeDescription?: string;
   role: MemberRole;
   expiresAt: string;
+  positionId?: string;
+  positionTitle?: string;
+  positionPermissions?: string[];
 }
 
 export interface AcceptStoreInviteResponse {
@@ -55,6 +63,9 @@ export interface AcceptStoreInviteResponse {
   name: string;
   email: string;
   role: MemberRole;
+  positionId?: string;
+  positionTitle?: string;
+  positionPermissions?: string[];
 }
 
 // ==========================================
@@ -105,17 +116,41 @@ export async function createStoreInvite(
   storeId: string,
   payload: CreateStoreInvitePayload
 ): Promise<CreateStoreInviteResponse> {
-  return await api<CreateStoreInviteResponse>(
-    `/api/v1/stores/${encodeURIComponent(storeId)}/invites`,
-    {
+  const url = `/api/v1/stores/${encodeURIComponent(storeId)}/invites`;
+  const body = createInviteRequestBody(payload);
+
+  // Log temporário para repasse ao backend.
+  console.log("[DBG][createStoreInvite] POST", url, "payload", body);
+
+  const send = async (requestBody: Record<string, string | number>) => {
+    const result = await api<CreateStoreInviteResponse>(url, {
       method: "POST",
-      body: JSON.stringify({
-        role: payload.role,
-        expirationDays: payload.expirationDays ?? 7,
-        maxUses: payload.maxUses ?? 10,
-      }),
+      body: JSON.stringify(requestBody),
+    });
+    console.log("[DBG][createStoreInvite] response", result);
+    return result;
+  };
+
+  try {
+    return await send(body);
+  } catch (err) {
+    // Enquanto o backend não aceita positionId, mantém o contrato antigo funcionando.
+    if (
+      !shouldRetryInviteWithoutPosition(
+        err instanceof ApiError ? err.status : undefined,
+        Boolean(payload.positionId)
+      )
+    ) {
+      throw err;
     }
-  );
+    console.log(
+      "[DBG][createStoreInvite] backend rejeitou positionId, reenviando contrato legado",
+      err
+    );
+    return await send(
+      createInviteRequestBody({ ...payload, positionId: undefined })
+    );
+  }
 }
 
 /**
@@ -140,9 +175,12 @@ export async function getPublicStoreInvite(
   code: string
 ): Promise<PublicStoreInviteDTO> {
   const cleanCode = extractInviteCode(code);
-  return await api<PublicStoreInviteDTO>(
-    `/api/v1/store-invites/${encodeURIComponent(cleanCode)}`
-  );
+  const url = `/api/v1/store-invites/${encodeURIComponent(cleanCode)}`;
+
+  console.log("[DBG][getPublicStoreInvite] GET", url, "code", cleanCode);
+  const response = await api<PublicStoreInviteDTO>(url);
+  console.log("[DBG][getPublicStoreInvite] response", response);
+  return response;
 }
 
 /**
@@ -153,8 +191,12 @@ export async function acceptStoreInvite(
   code: string
 ): Promise<AcceptStoreInviteResponse> {
   const cleanCode = extractInviteCode(code);
-  return await api<AcceptStoreInviteResponse>(
-    `/api/v1/store-invites/${encodeURIComponent(cleanCode)}/accept`,
-    { method: "POST" }
-  );
+  const url = `/api/v1/store-invites/${encodeURIComponent(cleanCode)}/accept`;
+
+  console.log("[DBG][acceptStoreInvite] POST", url, "payload", undefined);
+  const response = await api<AcceptStoreInviteResponse>(url, {
+    method: "POST",
+  });
+  console.log("[DBG][acceptStoreInvite] response", response);
+  return response;
 }

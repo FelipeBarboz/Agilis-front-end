@@ -205,6 +205,8 @@ function ServiceDetailContent() {
               storeId={effectiveStoreId}
               companyName={effectiveCompany}
               storeServicesCount={storeServices.length}
+              rating={service.rating}
+              reviewCount={service.reviewCount}
             />
 
             {/* Card de Resumo de Preço e Agendamento */}

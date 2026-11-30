@@ -123,7 +123,7 @@ export default function CreateStorePage() {
       }
 
       // 3. Extrai área de atendimento e endereço
-      let attendanceData = {
+      const attendanceData = {
         attendanceType: "ON_CLIENT" as AttendanceType,
         radiusKm: 10,
         referenceAddress: "",
@@ -139,7 +139,18 @@ export default function CreateStorePage() {
       const rawAttendance = sessionStorage.getItem("form_attendanceArea_data");
       if (rawAttendance) {
         try {
-          const parsed = JSON.parse(rawAttendance);
+          const parsed = JSON.parse(rawAttendance) as {
+            attendanceType?: AttendanceType;
+            radiusKm?: number | string;
+            referenceAddress?: string;
+            street?: string;
+            number?: string;
+            complement?: string;
+            city?: string;
+            state?: string;
+            cep?: string;
+            cities?: Array<{ city: string; state: string }>;
+          };
           if (parsed.attendanceType) attendanceData.attendanceType = parsed.attendanceType;
           if (parsed.radiusKm !== undefined) attendanceData.radiusKm = Number(parsed.radiusKm);
           if (parsed.referenceAddress) attendanceData.referenceAddress = parsed.referenceAddress;

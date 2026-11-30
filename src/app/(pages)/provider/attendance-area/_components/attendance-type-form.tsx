@@ -89,7 +89,18 @@ export function AttendanceTypeForm() {
     const savedDraft = sessionStorage.getItem("form_attendanceArea_data");
     if (savedDraft) {
       try {
-        const parsed = JSON.parse(savedDraft);
+        const parsed = JSON.parse(savedDraft) as {
+          attendanceType?: AttendanceType;
+          radiusKm?: number | string;
+          referenceAddress?: string;
+          cep?: string;
+          street?: string;
+          number?: string;
+          complement?: string;
+          city?: string;
+          state?: string;
+          cities?: string[];
+        };
         if (parsed.attendanceType) setSelectedType(parsed.attendanceType);
         if (parsed.radiusKm !== undefined) setRadiusKm(Number(parsed.radiusKm));
         if (parsed.referenceAddress) setReferenceAddress(parsed.referenceAddress);

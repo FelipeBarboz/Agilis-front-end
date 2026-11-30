@@ -13,6 +13,7 @@ interface ServicePriceTiersCardProps {
   onPriceChange: (value: string) => void;
   onChange: (tiers: ServicePriceTierInput[]) => void;
   priceError?: boolean;
+  tierError?: boolean;
 }
 
 function formatPriceBRL(val: string): string {
@@ -32,6 +33,7 @@ export function ServicePriceTiersCard({
   onPriceChange,
   onChange,
   priceError,
+  tierError,
 }: ServicePriceTiersCardProps) {
   const isQuote = priceType === "QUOTE";
 
@@ -108,8 +110,8 @@ export function ServicePriceTiersCard({
         {priceError && (
           <p className="text-[11px] text-red-500 font-medium">
             {isQuote
-              ? "⚠ O valor de referência é obrigatório para serviços A combinar."
-              : "⚠ Informe um valor para o serviço."}
+              ? "⚠ O valor de referência deve ser maior que R$ 0,00 para serviços A combinar."
+              : "⚠ Informe um valor maior que R$ 0,00 para o serviço."}
           </p>
         )}
         {!priceError && isQuote && price && (
@@ -175,7 +177,7 @@ export function ServicePriceTiersCard({
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="flex flex-col gap-1">
                   <label className="text-xs font-semibold text-foreground">
-                    Nome do pacote
+                    Nome do pacote <span className="text-primary">*</span>
                   </label>
                   <Input
                     value={tier.name}
@@ -183,17 +185,26 @@ export function ServicePriceTiersCard({
                       handleUpdateTier(index, "name", e.target.value)
                     }
                     placeholder="Ex: Básico, Completo..."
-                    className="h-10 rounded-xl"
+                    className={`h-10 rounded-xl ${
+                      tierError && !tier.name.trim()
+                        ? "border-amber-400 focus:border-amber-400 focus:ring-amber-400/20"
+                        : ""
+                    }`}
                   />
+                  {tierError && !tier.name.trim() && (
+                    <p className="text-[11px] text-amber-600 font-medium">
+                      ⚠ Informe o nome do pacote.
+                    </p>
+                  )}
                 </div>
 
                 <div className="flex flex-col gap-1">
                   <label className="text-xs font-semibold text-foreground">
-                    Preço (R$)
+                    Preço (R$) <span className="text-primary">*</span>
                   </label>
                   <Input
                     type="number"
-                    min="0"
+                    min="0.01"
                     step="0.01"
                     value={tier.price || ""}
                     onChange={(e) =>
@@ -204,8 +215,17 @@ export function ServicePriceTiersCard({
                       )
                     }
                     placeholder="0,00"
-                    className="h-10 rounded-xl"
+                    className={`h-10 rounded-xl ${
+                      tierError && Number(tier.price) <= 0
+                        ? "border-red-400 focus:border-red-400 focus:ring-red-400/20"
+                        : ""
+                    }`}
                   />
+                  {tierError && Number(tier.price) <= 0 && (
+                    <p className="text-[11px] text-red-500 font-medium">
+                      ⚠ O preço do pacote deve ser maior que R$ 0,00.
+                    </p>
+                  )}
                 </div>
               </div>
 

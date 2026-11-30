@@ -19,6 +19,7 @@ const {
   shouldLoadFallback,
   prepareHistory,
   historyLoadFailed,
+  isHistoryEmptyResponse,
 } = (await import(
   new URL(
     "../src/app/(pages)/history/_lib/history-data.ts",
@@ -165,6 +166,40 @@ void test("falha nas duas APIs de histórico não é estado vazio", () => {
   assert.equal(historyLoadFailed({ richFailed: true, rawFailed: true }), true);
   assert.equal(historyLoadFailed({ richFailed: true, rawFailed: false }), false);
   assert.equal(historyLoadFailed({ richFailed: false, rawFailed: true }), false);
+});
+
+void test("404 e corpo vazio de histórico são lista vazia, não erro", () => {
+  assert.equal(isHistoryEmptyResponse({ status: 404 }), true);
+  assert.equal(isHistoryEmptyResponse({ status: 500 }), false);
+  assert.equal(isHistoryEmptyResponse(new TypeError("Failed to fetch")), false);
+  assert.equal(isHistoryEmptyResponse(null), false);
+});
+
+void test("400 de data passada do backend é histórico vazio, não erro", () => {
+  const failure = Object.assign(
+    new Error("The scheduled date must be in the future"),
+    { status: 400 }
+  );
+  assert.equal(isHistoryEmptyResponse(failure), true);
+  assert.equal(
+    isHistoryEmptyResponse(Object.assign(new Error("outro erro"), { status: 400 })),
+    false
+  );
+  assert.equal(isHistoryEmptyResponse({ status: 500 }), false);
+  assert.equal(isHistoryEmptyResponse(new TypeError("Failed to fetch")), false);
+});
+
+void test("resposta rica sem items não trava a tela", () => {
+  const result = prepareHistory(
+    {
+      items: null as unknown as [],
+      counts: { total: 0, agendado: 0, emAndamento: 0, concluido: 0, cancelado: 0 },
+    },
+    [],
+    []
+  );
+  assert.deepEqual(result.entries, []);
+  assert.equal(result.counts.todos, 0);
 });
 
 void test("histórico vazio mesmo com contagem usa o fallback", () => {

@@ -1,11 +1,16 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import {
   fetchFavorites,
   removeFavorite,
 } from "@/lib/services/favorites-service";
 import type { FavoriteService } from "@/types/favorite-service";
+import {
+  restoreFavorite,
+  withoutFavorite,
+} from "@/lib/favorites/optimistic";
+import { shouldKeepFavoriteRemovedOnError } from "@/lib/favorites/removed-favorites";
 
 export function useFavorites() {
   const [favorites, setFavorites] = useState<FavoriteService[]>([]);
@@ -33,18 +38,40 @@ export function useFavorites() {
     void loadFavorites();
   }, [loadFavorites]);
 
+  const favoritesRef = useRef<FavoriteService[]>(favorites);
+  useEffect(() => {
+    favoritesRef.current = favorites;
+  }, [favorites]);
+
   const handleToggleFavorite = useCallback(async (serviceId: string) => {
-    // Remove da UI imediatamente — não reverte mesmo se o backend falhar
-    setFavorites((current) =>
-      current.filter((service) => service.id !== serviceId && service.serviceId !== serviceId)
-    );
+    if (!serviceId.trim()) return;
+
+    const previous = favoritesRef.current;
+    setError(null);
+    setFavorites((current) => withoutFavorite(current, serviceId));
 
     try {
       await removeFavorite(serviceId);
+    } catch (err) {
+      if (shouldKeepFavoriteRemovedOnError(err)) {
+        // DELETE 500: o backend não apagou; a supressão local evita o retorno no GET.
+        console.warn("[Favorites] DELETE falhou; mantendo remoção local:", err);
+        return;
+      }
+      setFavorites((current) => restoreFavorite(current, previous, serviceId));
+      console.warn("[Favorites] Falha ao remover favorito:", err);
+      setError(
+        "Não foi possível remover o serviço dos favoritos. Tente novamente."
+      );
+      return;
+    }
+
+    // Reconcilia com a resposta real do backend (invalida o cache em memória).
+    try {
+      const fresh = await fetchFavorites();
+      setFavorites(fresh);
     } catch {
-      // O backend retornou erro (ex: 500), mas mantemos a remoção na UI
-      // pois o usuário explicitamente clicou para remover.
-      // Não exibimos erro, não revertemos, não logamos no console.
+      // A remoção já persistiu: mantém a lista otimista sem inventar erro.
     }
   }, []);
 

@@ -1,30 +1,37 @@
 "use client";
 
 import Link from "next/link";
-import { MapPin, Star, ChevronRight, ShieldCheck, Store as StoreIcon } from "lucide-react";
-import { getStoreById, mockStores } from "@/lib/mocks/stores";
+import { Star, ChevronRight, ShieldCheck, Store as StoreIcon } from "lucide-react";
 
 interface ServiceStoreCardProps {
   storeId?: string;
   companyName?: string;
   storeServicesCount?: number;
+  rating?: number;
+  reviewCount?: number;
 }
 
-export function ServiceStoreCard({ storeId, companyName, storeServicesCount }: ServiceStoreCardProps) {
-  // Procura a loja pelo storeId ou pelo nome da empresa
-  const store =
-    (storeId ? (mockStores.find((s) => s.id === storeId || s.slug === storeId) ?? null) : null) ??
-    (companyName ? (mockStores.find((s) => s.name.toLowerCase() === companyName.toLowerCase()) ?? null) : null) ??
-    getStoreById(storeId ?? "store-super-pinturas");
+export function ServiceStoreCard({
+  storeId,
+  companyName,
+  storeServicesCount,
+  rating,
+  reviewCount,
+}: ServiceStoreCardProps) {
+  const displayName = companyName?.trim() || "Prestador Agilis";
+  const targetStoreId = storeId ?? "";
+  const initials =
+    displayName
+      .split(" ")
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0])
+      .join("")
+      .toUpperCase() || "AG";
 
-  const displayName = companyName ?? store.name;
-  const targetStoreId = storeId ?? store.id;
-  const initials = store.initials || displayName
-    .split(" ")
-    .slice(0, 2)
-    .map((w) => w[0])
-    .join("")
-    .toUpperCase();
+  const storeHref = targetStoreId
+    ? `/store-page?id=${encodeURIComponent(targetStoreId)}${displayName ? `&name=${encodeURIComponent(displayName)}` : ""}`
+    : "/stores";
 
   return (
     <div className="flex flex-col gap-4 rounded-2xl border bg-card p-6 shadow-xs ring-1 ring-foreground/10">
@@ -46,7 +53,7 @@ export function ServiceStoreCard({ storeId, companyName, storeServicesCount }: S
       </div>
 
       <Link
-        href={`/store-page?id=${encodeURIComponent(targetStoreId)}${store?.slug ? `&slug=${encodeURIComponent(store.slug)}` : ""}${displayName ? `&name=${encodeURIComponent(displayName)}` : ""}`}
+        href={storeHref}
         className="flex items-center gap-4 rounded-xl border border-border/80 bg-muted/20 p-4 transition-all hover:bg-muted/50 hover:border-primary/40 group"
       >
         {/* Avatar da Loja com Padrão Agilis */}
@@ -63,27 +70,22 @@ export function ServiceStoreCard({ storeId, companyName, storeServicesCount }: S
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 text-xs text-muted-foreground">
-            <div className="flex items-center gap-1">
-              <Star className="size-3.5 fill-amber-400 text-amber-400 shrink-0" />
-              <span className="font-semibold text-foreground">{store.rating.toFixed(1)}</span>
-              <span>({store.reviewCount})</span>
-            </div>
+            {typeof rating === "number" && rating > 0 && (
+              <div className="flex items-center gap-1">
+                <Star className="size-3.5 fill-amber-400 text-amber-400 shrink-0" />
+                <span className="font-semibold text-foreground">{rating.toFixed(1)}</span>
+                {typeof reviewCount === "number" && <span>({reviewCount})</span>}
+              </div>
+            )}
 
             {typeof storeServicesCount === "number" && storeServicesCount > 0 && (
               <>
-                <span>•</span>
+                {typeof rating === "number" && rating > 0 && <span>•</span>}
                 <span className="text-foreground font-medium">
                   {storeServicesCount} {storeServicesCount === 1 ? "serviço" : "serviços"}
                 </span>
               </>
             )}
-
-            <span>•</span>
-
-            <div className="flex items-center gap-1">
-              <MapPin className="size-3.5 text-primary shrink-0" />
-              <span className="truncate">{store.distance || "3,2km da sua casa"}</span>
-            </div>
           </div>
         </div>
 

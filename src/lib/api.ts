@@ -1,6 +1,7 @@
 import { supabase } from "./supabase";
 import { getStoredToken, clearStoredSession } from "./auth/token-storage";
 import { resolveAuthToken, shouldClearSessionOnStatus } from "./auth/auth-fallbacks";
+import { NetworkRequestError } from "./network/request-failures";
 
 export class ApiError extends Error {
   status: number;
@@ -77,7 +78,11 @@ function extractErrorDetails(
   };
 }
 
-export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function api<T>(
+  path: string,
+  init: RequestInit = {},
+  options: { preserveSessionOnError?: boolean } = {}
+): Promise<T> {
   let sessionToken: string | null = null;
   try {
     const { data } = await supabase.auth.getSession();
@@ -102,18 +107,28 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   // Envia Content-Type apenas quando houver corpo na requisição
   const hasBody = init.body !== undefined && init.body !== null;
 
-  const res = await fetch(url, {
-    ...init,
-    headers: {
-      ...(hasBody ? { "Content-Type": "application/json" } : {}),
-      ...(anonKey ? { apikey: anonKey } : {}),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...init.headers,
-    },
-  });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      ...init,
+      headers: {
+        ...(hasBody ? { "Content-Type": "application/json" } : {}),
+        ...(anonKey ? { apikey: anonKey } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...init.headers,
+      },
+    });
+  } catch (err) {
+    // CORS/DNS/rede: o TypeError do navegador não pode vazar para a interface.
+    console.warn(`[API NETWORK ERROR] ${init.method ?? "GET"} ${url}:`, err);
+    throw new NetworkRequestError();
+  }
 
   if (!res.ok) {
-    if (shouldClearSessionOnStatus(res.status)) {
+    if (
+      shouldClearSessionOnStatus(res.status) &&
+      !options.preserveSessionOnError
+    ) {
       clearStoredSession();
     }
 

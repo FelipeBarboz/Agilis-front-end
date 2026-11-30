@@ -7,6 +7,7 @@ interface ServiceMainPhotoProps {
   preview: string | null;
   onChange: (e: ChangeEvent<HTMLInputElement>) => void;
   onRemove: () => void;
+  photoError?: boolean;
 }
 
 export function ServiceMainPhoto({
@@ -14,6 +15,7 @@ export function ServiceMainPhoto({
   preview,
   onChange,
   onRemove,
+  photoError,
 }: ServiceMainPhotoProps) {
   return (
     <div className="flex flex-col gap-5 rounded-3xl border border-border bg-card p-5 shadow-sm sm:p-8">
@@ -22,14 +24,22 @@ export function ServiceMainPhoto({
           <UploadCloud className="size-5" />
         </div>
         <div>
-          <h2 className="text-lg font-bold text-foreground">Foto principal</h2>
+          <h2 className="text-lg font-bold text-foreground">
+            Foto principal (capa) <span className="text-primary">*</span>
+          </h2>
           <p className="text-xs sm:text-sm text-muted-foreground">
             Essa imagem será a capa do serviço nas buscas e no catálogo
           </p>
         </div>
       </div>
 
-      <div className="flex flex-col items-center gap-4 rounded-2xl border-2 border-dashed border-border bg-muted/20 p-6 text-center transition-colors hover:bg-muted/40">
+      <div
+        className={`flex flex-col items-center gap-4 rounded-2xl border-2 border-dashed p-6 text-center transition-colors ${
+          photoError && !preview
+            ? "border-amber-400 bg-amber-50/40 dark:bg-amber-950/20"
+            : "border-border bg-muted/20 hover:bg-muted/40"
+        }`}
+      >
         <input
           ref={inputRef}
           type="file"
@@ -90,6 +100,12 @@ export function ServiceMainPhoto({
           </>
         )}
       </div>
+
+      {photoError && !preview && (
+        <p className="text-[11px] text-amber-600 font-medium">
+          ⚠ A imagem de capa é obrigatória para publicar o serviço.
+        </p>
+      )}
     </div>
   );
 }

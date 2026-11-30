@@ -19,6 +19,13 @@ import {
   type PublicStoreInviteDTO,
 } from "@/lib/services/store-invites-service";
 import { getRoleDefinition } from "@/lib/constants/store-roles";
+import { invitePositionDisplay } from "@/lib/services/invite-payload";
+import {
+  invitePositionFromSearch,
+  readInvitePosition,
+  withInviteMetadata,
+  type InvitePositionMetadata,
+} from "@/lib/services/invite-metadata";
 
 interface JoinStoreCardProps {
   onStoreJoined?: () => void;
@@ -40,6 +47,8 @@ export function JoinStoreCard({ onStoreJoined }: JoinStoreCardProps) {
   const [isValidating, setIsValidating] = useState(false);
   const [validatedInvite, setValidatedInvite] =
     useState<PublicStoreInviteDTO | null>(null);
+  const [inviteMetadata, setInviteMetadata] =
+    useState<InvitePositionMetadata>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successInfo, setSuccessInfo] = useState<{
     storeName: string;
@@ -60,6 +69,16 @@ export function JoinStoreCard({ onStoreJoined }: JoinStoreCardProps) {
     setIsValidating(true);
     try {
       const invite = await getPublicStoreInvite(code);
+      const queryIndex = inviteInput.indexOf("?");
+      const fromLink =
+        queryIndex >= 0
+          ? invitePositionFromSearch(inviteInput.slice(queryIndex))
+          : {};
+      setInviteMetadata(
+        fromLink.positionTitle || fromLink.positionId
+          ? fromLink
+          : readInvitePosition(code)
+      );
       setValidatedInvite(invite);
     } catch (err) {
       const msg =
@@ -68,6 +87,7 @@ export function JoinStoreCard({ onStoreJoined }: JoinStoreCardProps) {
           : "Link ou código de convite inválido ou expirado. Verifique com o proprietário da loja.";
       setError(msg);
       setValidatedInvite(null);
+      setInviteMetadata({});
     } finally {
       setIsValidating(false);
     }
@@ -80,13 +100,20 @@ export function JoinStoreCard({ onStoreJoined }: JoinStoreCardProps) {
 
     try {
       const accepted = await acceptStoreInvite(validatedInvite.code);
-      const roleDef = getRoleDefinition(accepted.role || validatedInvite.role);
+      const fallback = getRoleDefinition(
+        accepted.role || validatedInvite.role
+      );
+      const position = invitePositionDisplay(
+        withInviteMetadata(accepted, inviteMetadata),
+        fallback
+      );
 
       setSuccessInfo({
         storeName: validatedInvite.storeName,
-        position: roleDef.title,
+        position: position.title,
       });
       setValidatedInvite(null);
+      setInviteMetadata({});
       setInviteInput("");
       onStoreJoined?.();
     } catch (err) {
@@ -103,6 +130,13 @@ export function JoinStoreCard({ onStoreJoined }: JoinStoreCardProps) {
   const roleDef = validatedInvite
     ? getRoleDefinition(validatedInvite.role)
     : null;
+  const positionDisplay =
+    validatedInvite && roleDef
+      ? invitePositionDisplay(
+          withInviteMetadata(validatedInvite, inviteMetadata),
+          roleDef
+        )
+      : null;
 
   return (
     <div className="flex flex-col rounded-3xl border border-border bg-card p-5 shadow-sm sm:p-7">
@@ -166,7 +200,7 @@ export function JoinStoreCard({ onStoreJoined }: JoinStoreCardProps) {
       )}
 
       {/* Card de validação do convite */}
-      {validatedInvite && roleDef && (
+      {validatedInvite && roleDef && positionDisplay && (
         <div className="mt-5 rounded-2xl border border-primary/30 bg-primary/5 p-4 sm:p-5 animate-in fade-in zoom-in-95 duration-200">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3">
@@ -182,7 +216,9 @@ export function JoinStoreCard({ onStoreJoined }: JoinStoreCardProps) {
                 </h3>
                 <p className="text-xs text-muted-foreground">
                   Cargo a ser atribuído:{" "}
-                  <strong className="text-foreground">{roleDef.title}</strong>
+                  <strong className="text-foreground">
+                    {positionDisplay.title}
+                  </strong>
                 </p>
               </div>
             </div>
@@ -200,7 +236,7 @@ export function JoinStoreCard({ onStoreJoined }: JoinStoreCardProps) {
               Permissões incluídas neste cargo:
             </p>
             <div className="mt-2 flex flex-wrap gap-1.5">
-              {roleDef.permissions.map((perm) => (
+              {positionDisplay.permissions.map((perm) => (
                 <span
                   key={perm}
                   className="inline-flex items-center gap-1 rounded-md bg-card/80 border border-primary/20 px-2 py-0.5 text-xs text-foreground font-medium"

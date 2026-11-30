@@ -16,6 +16,7 @@ import { getServiceById } from "@/lib/services/services-service";
 import { fetchReviewByBookingId, type ReviewDTO } from "@/lib/services/reviews-service";
 import {
   historyLoadFailed,
+  isHistoryEmptyResponse,
   mapBookingStatus,
   prepareHistory,
   shouldLoadFallback,
@@ -96,7 +97,7 @@ export function HistorySection() {
           statusFilter: "TODOS",
         });
       } catch (err) {
-        richFailed = true;
+        richFailed = !isHistoryEmptyResponse(err);
         console.warn("[History] Erro na API rica de histórico, tentando fallback:", err);
       }
 
@@ -106,7 +107,7 @@ export function HistorySection() {
         const bookings = await getMyBookings();
         myBookings = Array.isArray(bookings) ? bookings : [];
       } catch (err) {
-        rawFailed = true;
+        rawFailed = !isHistoryEmptyResponse(err);
         console.warn("[History] Erro ao carregar status dos agendamentos:", err);
       }
 
@@ -119,7 +120,11 @@ export function HistorySection() {
         setLoadError(historyLoadFailed({ richFailed, rawFailed }));
         setHistoryCounts(merged.counts);
         setFavorites(
-          new Set((rich?.items ?? []).filter((item) => item.isFavorited).map((item) => item.bookingId))
+          new Set(
+            (Array.isArray(rich?.items) ? rich.items : [])
+              .filter((item) => item.isFavorited)
+              .map((item) => item.bookingId)
+          )
         );
         setEntries(merged.entries);
         setIsLoading(false);
@@ -251,6 +256,7 @@ export function HistorySection() {
       ) : (
         <HistoryList
           entries={filteredEntries}
+          isEmptyAll={filter === "todos" && (historyCounts?.todos ?? 0) === 0}
           favorites={favorites}
           reviewedIds={reviewedIds}
           onToggleFavorite={toggleFavorite}

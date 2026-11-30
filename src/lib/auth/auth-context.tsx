@@ -22,6 +22,7 @@ import {
   getStoredUser,
   saveStoredSession,
   clearStoredSession,
+  syncServerSession,
   trustedAuthState,
   type UserProfile,
   type AuthHeaders,
@@ -102,6 +103,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setSupabaseUser(sessionUser);
           setIsAuthenticated(true);
           setIsLoading(false);
+          if (data.session.access_token) {
+            await syncServerSession(data.session.access_token);
+          }
           await fetchProfile(sessionUser);
         } else {
           setSession(null);
@@ -150,6 +154,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           };
           saveStoredSession(newSession.access_token, initialProfile);
           if (!user) setUser(initialProfile);
+          await syncServerSession(newSession.access_token);
         }
 
         await fetchProfile(newSession.user);
@@ -199,6 +204,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         };
         saveStoredSession(data.session.access_token, initialProfile);
         setUser(initialProfile);
+        await syncServerSession(data.session.access_token);
 
         await fetchProfile(data.session.user);
       }

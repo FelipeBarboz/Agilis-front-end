@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import {
   Link2,
   Copy,
@@ -19,6 +19,16 @@ import {
   type InviteRole,
 } from "@/lib/services/store-invites-service";
 import { getMyStores } from "@/lib/services/stores-service";
+import {
+  inviteUrlWithPosition,
+  readInvitePosition,
+  saveInvitePosition,
+  type InvitePositionMetadata,
+} from "@/lib/services/invite-metadata";
+import {
+  safeRequestMessage,
+  withSingleNetworkRetry,
+} from "@/lib/network/request-failures";
 
 interface GenerateInviteModalProps {
   position: Position | null;
@@ -51,19 +61,28 @@ export function GenerateInviteModal({
   const [inviteCode, setInviteCode] = useState<string>("");
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [resolvedStoreId, setResolvedStoreId] = useState<string>(
-    propStoreId ?? ""
+  const [inviteMetadata, setInviteMetadata] = useState<InvitePositionMetadata>(
+    {}
   );
+  const resolvedStoreIdRef = useRef(propStoreId ?? "");
+  const lastForceNewRef = useRef(false);
+
+  useEffect(() => {
+    resolvedStoreIdRef.current = propStoreId ?? "";
+  }, [propStoreId]);
 
   const generateOrFetchInvite = useCallback(
     async (forceNew = false) => {
       if (!position) return;
 
+      lastForceNewRef.current = forceNew;
       setIsLoading(true);
       setErrorMessage(null);
 
       try {
-        let targetStoreId = propStoreId ?? resolvedStoreId;
+        let targetStoreId = propStoreId?.trim()
+          ? propStoreId
+          : resolvedStoreIdRef.current;
         if (!targetStoreId && typeof window !== "undefined") {
           const stored =
             localStorage.getItem("current_store_id") ??
@@ -76,52 +95,63 @@ export function GenerateInviteModal({
 
         if (!targetStoreId) {
           const stores = await getMyStores();
-          if (stores.length > 0 && stores[0]?.storeId) {
-            targetStoreId = stores[0].storeId;
-          }
+          targetStoreId = stores[0]?.storeId ?? "";
         }
 
         if (!targetStoreId) {
-          setErrorMessage("Identificador da loja não encontrado.");
-          return;
+          throw new Error("Identificador da loja não encontrado.");
         }
 
-        setResolvedStoreId(targetStoreId);
+        resolvedStoreIdRef.current = targetStoreId;
         const role = resolveApiRole(position);
 
         if (!forceNew) {
-          const existing = await getStoreInvites(targetStoreId);
+          // Só leituras são retentadas: repetir o POST pode criar dois convites.
+          const existing = await withSingleNetworkRetry(() =>
+            getStoreInvites(targetStoreId)
+          );
           const validExisting = existing.find(
             (inv) => inv.valid && inv.role === role
           );
           if (validExisting) {
             setInviteCode(validExisting.code);
+            setInviteMetadata(readInvitePosition(validExisting.code));
             return;
           }
         }
 
         const created = await createStoreInvite(targetStoreId, {
           role,
+          positionId: position.id,
           expirationDays: 7,
           maxUses: 10,
         });
+        const metadata: InvitePositionMetadata = {
+          positionId: position.id,
+          positionTitle: position.title,
+          positionPermissions: position.permissions,
+        };
+        saveInvitePosition(created.code, metadata);
+        setInviteMetadata(metadata);
         setInviteCode(created.code);
       } catch (err) {
-        const msg =
-          err instanceof Error
-            ? err.message
-            : "Não foi possível gerar o link de convite.";
-        setErrorMessage(msg);
+        setErrorMessage(
+          safeRequestMessage(
+            err,
+            "Não foi possível gerar o link agora. Tente novamente."
+          )
+        );
       } finally {
         setIsLoading(false);
       }
     },
-    [position, propStoreId, resolvedStoreId]
+    [position, propStoreId]
   );
 
   useEffect(() => {
     if (isOpen && position) {
       setInviteCode("");
+      setInviteMetadata({});
       void generateOrFetchInvite(false);
     }
   }, [isOpen, position, generateOrFetchInvite]);
@@ -129,9 +159,12 @@ export function GenerateInviteModal({
   if (!isOpen || !position) return null;
 
   const inviteUrl = inviteCode
-    ? typeof window !== "undefined"
-      ? `${window.location.origin}/invite/${inviteCode}`
-      : `https://agilis.com.br/invite/${inviteCode}`
+    ? inviteUrlWithPosition(
+        typeof window !== "undefined"
+          ? `${window.location.origin}/invite/${inviteCode}`
+          : `https://agilis.com.br/invite/${inviteCode}`,
+        inviteMetadata
+      )
     : "";
 
   const handleCopy = async () => {
@@ -218,7 +251,17 @@ export function GenerateInviteModal({
               </div>
             ) : errorMessage ? (
               <div className="rounded-xl border border-destructive/20 bg-destructive/10 p-3 text-xs text-destructive">
-                {errorMessage}
+                <p>{errorMessage}</p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void generateOrFetchInvite(lastForceNewRef.current)
+                  }
+                  className="mt-2 inline-flex items-center gap-1 font-semibold underline underline-offset-2 cursor-pointer"
+                >
+                  <RefreshCw className="size-3" />
+                  Tentar novamente
+                </button>
               </div>
             ) : (
               <div className="flex items-center gap-2">

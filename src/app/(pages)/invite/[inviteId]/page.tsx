@@ -8,6 +8,13 @@ import {
   type PublicStoreInviteDTO,
 } from "@/lib/services/store-invites-service";
 import { getRoleDefinition } from "@/lib/constants/store-roles";
+import { invitePositionDisplay } from "@/lib/services/invite-payload";
+import {
+  invitePositionFromSearch,
+  readInvitePosition,
+  withInviteMetadata,
+  type InvitePositionMetadata,
+} from "@/lib/services/invite-metadata";
 import { Button } from "@/components/ui/button";
 import {
   ArrowLeft,
@@ -35,6 +42,8 @@ function InvitePageContent() {
   const token = params?.inviteId as string;
 
   const [invite, setInvite] = useState<PublicStoreInviteDTO | null>(null);
+  const [inviteMetadata, setInviteMetadata] =
+    useState<InvitePositionMetadata>({});
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -49,6 +58,16 @@ function InvitePageContent() {
     let isMounted = true;
     setIsLoading(true);
     setErrorMessage(null);
+
+    const fromUrl =
+      typeof window !== "undefined"
+        ? invitePositionFromSearch(window.location.search)
+        : {};
+    setInviteMetadata(
+      fromUrl.positionTitle || fromUrl.positionId
+        ? fromUrl
+        : readInvitePosition(token)
+    );
 
     getPublicStoreInvite(token)
       .then((data) => {
@@ -93,6 +112,10 @@ function InvitePageContent() {
   };
 
   const roleDef = invite ? getRoleDefinition(invite.role) : null;
+  const positionDisplay =
+    invite && roleDef
+      ? invitePositionDisplay(withInviteMetadata(invite, inviteMetadata), roleDef)
+      : null;
 
   return (
     <div className="relative flex flex-1 flex-col items-center justify-center bg-muted p-4 pb-20">
@@ -123,7 +146,7 @@ function InvitePageContent() {
             <p className="mt-2 text-xs sm:text-sm text-muted-foreground leading-relaxed">
               Você agora faz parte da equipe da loja{" "}
               <strong>{invite.storeName}</strong> como{" "}
-              <strong>{roleDef?.title ?? invite.role}</strong>.
+              <strong>{positionDisplay?.title ?? invite.role}</strong>.
             </p>
 
             <div className="mt-6 flex w-full flex-col gap-2.5">
@@ -148,7 +171,7 @@ function InvitePageContent() {
               </Button>
             </div>
           </div>
-        ) : invite && roleDef ? (
+        ) : invite && roleDef && positionDisplay ? (
           <div className="flex flex-col gap-6">
             <div className="flex items-center gap-4">
               <div className="flex size-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground font-bold text-2xl shadow-sm shrink-0">
@@ -163,7 +186,9 @@ function InvitePageContent() {
                 </h1>
                 <p className="text-xs text-muted-foreground">
                   Cargo ofertado:{" "}
-                  <strong className="text-foreground">{roleDef.title}</strong>
+                  <strong className="text-foreground">
+                    {positionDisplay.title}
+                  </strong>
                 </p>
               </div>
             </div>
@@ -179,7 +204,7 @@ function InvitePageContent() {
                 Permissões deste cargo:
               </span>
               <div className="flex flex-wrap gap-1.5">
-                {roleDef.permissions.map((p) => (
+                {positionDisplay.permissions.map((p) => (
                   <span
                     key={p}
                     className="inline-flex items-center gap-1 rounded-md bg-card border border-border px-2 py-1 text-xs text-foreground font-medium"

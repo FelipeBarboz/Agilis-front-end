@@ -73,86 +73,6 @@ export interface SearchServicesParams {
   limit?: number;
 }
 
-const CATEGORY_FALLBACK_IMAGES: Record<string, string[]> = {
-  limpeza: [
-    "https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=800",
-    "https://images.unsplash.com/photo-1527515637462-cff94eecc1ac?w=800",
-  ],
-  eletrica: [
-    "https://images.unsplash.com/photo-1581092160607-ee22621dd758?w=800",
-    "https://images.unsplash.com/photo-1621905252507-b35492cc74b4?w=800",
-  ],
-  hidraulica: [
-    "https://images.unsplash.com/photo-1504328345606-18bbc8c9d7d1?w=800",
-    "https://images.unsplash.com/photo-1552321554-5fefe8c9ef14?w=800",
-  ],
-  pintura: [
-    "https://images.unsplash.com/photo-1562259949-e8e7689d7828?w=800",
-    "https://images.unsplash.com/photo-1589939705384-5185137a7f0f?w=800",
-  ],
-  tecnologia: [
-    "https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=800",
-    "https://images.unsplash.com/photo-1585771724684-38269d6639fd?w=800",
-  ],
-  tecnologia_tv: [
-    "https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=800",
-    "https://images.unsplash.com/photo-1585771724684-38269d6639fd?w=800",
-  ],
-  reparos: [
-    "https://images.unsplash.com/photo-1621905252507-b35492cc74b4?w=800",
-    "https://images.unsplash.com/photo-1504328345606-18bbc8c9d7d1?w=800",
-  ],
-  construcao: [
-    "https://images.unsplash.com/photo-1589939705384-5185137a7f0f?w=800",
-    "https://images.unsplash.com/photo-1552321554-5fefe8c9ef14?w=800",
-  ],
-  marcenaria: [
-    "https://images.unsplash.com/photo-1562259949-e8e7689d7828?w=800",
-    "https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=800",
-  ],
-  climatizacao: [
-    "https://images.unsplash.com/photo-1621905252507-b35492cc74b4?w=800",
-    "https://images.unsplash.com/photo-1581092160607-ee22621dd758?w=800",
-  ],
-  seguranca: [
-    "https://images.unsplash.com/photo-1558002038-1055907df827?w=800",
-  ],
-  mudanca: [
-    "https://images.unsplash.com/photo-1600518464441-9154a4dea21b?w=800",
-  ],
-  jardinagem: [
-    "https://images.unsplash.com/photo-1416879595882-3373a0480b5b?w=800",
-  ],
-  pet: [
-    "https://images.unsplash.com/photo-1516734212186-a967f81ad0d7?w=800",
-  ],
-  vidracaria: [
-    "https://images.unsplash.com/photo-1504328345606-18bbc8c9d7d1?w=800",
-  ],
-  gas: [
-    "https://images.unsplash.com/photo-1581092160607-ee22621dd758?w=800",
-  ],
-  lavanderia: [
-    "https://images.unsplash.com/photo-1545173168-9f1947eebb7f?w=800",
-  ],
-};
-
-const DEFAULT_FALLBACK_IMAGE =
-  "https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=800";
-
-export function getFallbackImagesForCategory(
-  category: string,
-  serviceId: string
-): Array<{ id: string; serviceId: string; url: string }> {
-  const normalizedCategory = (category || "").toLowerCase();
-  const list = CATEGORY_FALLBACK_IMAGES[normalizedCategory] ?? [DEFAULT_FALLBACK_IMAGE];
-  return list.map((url, i) => ({
-    id: `img-${serviceId}-${i + 1}`,
-    serviceId,
-    url,
-  }));
-}
-
 /**
  * Converte um item de busca retornado por /api/v1/services/search
  * para o modelo de dados padrão Service utilizado pelos componentes visuais.
@@ -163,9 +83,10 @@ export function normalizeSearchItemToService(item: ServiceSearchItem): Service {
     String(item.priceType).toUpperCase() === "FIXED" ? "FIXED" : "FROM";
   const normalizedCat = (item.category || "").toLowerCase();
 
-  const images = item.thumbnailUrl && item.thumbnailUrl.trim().length > 0
-    ? [{ id: `img-${item.serviceId}`, serviceId: item.serviceId, url: item.thumbnailUrl.trim() }]
-    : getFallbackImagesForCategory(normalizedCat, item.serviceId);
+  const images =
+    item.thumbnailUrl && item.thumbnailUrl.trim().length > 0
+      ? [{ id: `img-${item.serviceId}`, serviceId: item.serviceId, url: item.thumbnailUrl.trim() }]
+      : [];
 
   return {
     id: item.serviceId,
@@ -226,8 +147,6 @@ export function normalizeDetailToService(
     });
   } else if (detail.thumbnailUrl && detail.thumbnailUrl.trim().length > 0) {
     images = [{ id: `img-${detail.id}`, serviceId: detail.id, url: detail.thumbnailUrl.trim() }];
-  } else {
-    images = getFallbackImagesForCategory(normalizedCat, detail.id);
   }
 
   // Tratamento de pacotes
@@ -412,6 +331,37 @@ export async function fetchServiceImages(
 }
 
 /**
+ * Busca a thumbnailUrl de um serviço via /api/v1/services/search quando o endpoint
+ * de detalhe (/api/v1/services/{id}) não retorna esse campo.
+ */
+async function resolveThumbnailFromSearch(
+  serviceId: string,
+  title?: string,
+  category?: string
+): Promise<string | null> {
+  try {
+    if (title && title.trim().length > 0) {
+      const byTitle = await fetchServicesSearch({ q: title.trim(), size: 30 });
+      const match = byTitle.items.find((item) => item.serviceId === serviceId);
+      if (match?.thumbnailUrl && match.thumbnailUrl.trim().length > 0) {
+        return match.thumbnailUrl.trim();
+      }
+    }
+    const byCategory = await fetchServicesSearch({
+      ...(category ? { category } : {}),
+      size: 50,
+    });
+    const match = byCategory.items.find((item) => item.serviceId === serviceId);
+    if (match?.thumbnailUrl && match.thumbnailUrl.trim().length > 0) {
+      return match.thumbnailUrl.trim();
+    }
+  } catch {
+    // ignora falha na busca de fallback
+  }
+  return null;
+}
+
+/**
  * Função utilitária que busca um serviço por ID e converte para o modelo Service do frontend.
  * Também sincroniza as imagens reais cadastradas em GET /api/v1/stores/{storeId}/services/{serviceId}/images
  */
@@ -424,8 +374,9 @@ export async function getServiceById(
   const service = normalizeDetailToService(detail, fallbackCompany);
 
   const effectiveStoreId = storeIdOverride || detail.storeId || service.storeId;
+  const hasDetailThumb = Boolean(detail.thumbnailUrl && detail.thumbnailUrl.trim().length > 0);
 
-  const [realImages, priceTiers, coverageAreas] = await Promise.all([
+  const [realImages, priceTiers, coverageAreas, searchThumb] = await Promise.all([
     effectiveStoreId
       ? fetchServiceImages(effectiveStoreId, id).catch((err) => {
           console.warn(`[Services] Erro ao sincronizar imagens do serviço ${id}:`, err);
@@ -434,19 +385,28 @@ export async function getServiceById(
       : Promise.resolve([] as ServiceImageDTO[]),
     fetchServicePriceTiers(id),
     fetchServiceCoverageAreas(id),
+    hasDetailThumb
+      ? Promise.resolve(detail.thumbnailUrl!.trim())
+      : resolveThumbnailFromSearch(id, detail.title, detail.category),
   ]);
 
+  const resolvedThumb = searchThumb ?? (hasDetailThumb ? detail.thumbnailUrl!.trim() : null);
+
   if (Array.isArray(realImages) && realImages.length > 0) {
-    // Se houver thumbnail na API e não estiver na lista de imagens, adiciona como primeira foto
-    const hasThumbnail = Boolean(detail.thumbnailUrl && detail.thumbnailUrl.trim().length > 0);
-    const alreadyHasThumb = hasThumbnail && realImages.some((img) => img.url === detail.thumbnailUrl);
-    const combinedImages = hasThumbnail && !alreadyHasThumb
-      ? [
-          { id: `thumb-${service.id}`, serviceId: service.id, url: detail.thumbnailUrl!.trim() },
-          ...realImages,
-        ]
-      : realImages;
-    service.images = combinedImages;
+    const alreadyHasThumb = Boolean(
+      resolvedThumb && realImages.some((img) => img.url === resolvedThumb)
+    );
+    service.images =
+      resolvedThumb && !alreadyHasThumb
+        ? [
+            { id: `thumb-${service.id}`, serviceId: service.id, url: resolvedThumb },
+            ...realImages,
+          ]
+        : realImages;
+  } else if (resolvedThumb && service.images.length === 0) {
+    service.images = [
+      { id: `thumb-${service.id}`, serviceId: service.id, url: resolvedThumb },
+    ];
   }
 
   if (priceTiers.length > 0) {
@@ -496,7 +456,7 @@ export interface CreateServicePayload {
   title: string;
   description: string;
   price: number;
-  priceType: "FIXED" | "HOURLY" | "QUOTE" | "VARIABLE" | string;
+  priceType: "FIXED" | "HOURLY" | "QUOTE" | "VARIABLE" | (string & {});
   durationMinutes: number;
   category: string;
 }

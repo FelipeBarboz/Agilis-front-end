@@ -1,5 +1,6 @@
 import { supabase } from "@/lib/supabase";
 import { api, ApiError } from "@/lib/api";
+import { withSingleNetworkRetry } from "@/lib/network/request-failures";
 import { createStore as createStoreApi, type CreateStorePayload } from "@/lib/services/stores-service";
 import { safeRedirectPath, trustedAuthState } from "./auth-fallbacks";
 import {
@@ -7,6 +8,8 @@ import {
   getStoredUser,
   saveStoredSession,
   clearStoredSession,
+  syncServerSession,
+  clearServerSession,
   AUTH_COOKIE_NAME,
   AUTH_USER_COOKIE_NAME,
 } from "./token-storage";
@@ -16,6 +19,8 @@ export {
   getStoredUser,
   saveStoredSession,
   clearStoredSession,
+  syncServerSession,
+  clearServerSession,
   AUTH_COOKIE_NAME,
   AUTH_USER_COOKIE_NAME,
   trustedAuthState,
@@ -88,8 +93,8 @@ export function checkJwtAlgorithm(token: string): string | null {
       typeof window !== "undefined" && typeof window.atob === "function"
         ? window.atob(base64)
         : Buffer.from(base64, "base64").toString("utf-8");
-    const decoded = JSON.parse(decodedStr);
-    return (decoded.alg as string) ?? null;
+    const decoded = JSON.parse(decodedStr) as { alg?: string };
+    return decoded.alg ?? null;
   } catch {
     return null;
   }
@@ -139,7 +144,7 @@ export async function registerClient(
     cpf: formattedCpf,
   };
 
-  let authToken = token || getStoredToken();
+  let authToken: string | null = token ?? null;
   if (!authToken) {
     try {
       const { data: sessionData } = await supabase.auth.getSession();
@@ -153,12 +158,11 @@ export async function registerClient(
     );
   }
 
+  await syncServerSession(authToken);
+
   try {
     return await api<UserProfile>("/api/v1/auth/register/client", {
       method: "POST",
-      headers: {
-        Authorization: `Bearer ${authToken}`,
-      },
       body: JSON.stringify(payload),
     });
   } catch (err: unknown) {
@@ -252,22 +256,28 @@ export async function registerClientProfile(
  * Salva no localStorage e cookies para garantir que a sessão fique persistida.
  * Se a API remota estiver indisponível, utiliza os dados em cache ou metadados do Supabase.
  */
-export async function getCurrentUserProfile(): Promise<UserProfile> {
-  let token = getStoredToken();
+async function fetchCurrentUserProfile(): Promise<UserProfile> {
+  let token: string | null = null;
   let sessionUser = null;
 
   try {
     const { data: sessionData } = await supabase.auth.getSession();
     sessionUser = sessionData.session?.user;
-    if (!token && sessionData.session?.access_token) {
+    if (sessionData.session?.access_token) {
       token = sessionData.session.access_token;
+      await syncServerSession(token);
     }
   } catch {}
 
   // 1. Tenta buscar no endpoint oficial da API: GET /api/v1/users/me
   if (token) {
     try {
-      const apiProfile = await api<UserProfile>("/api/v1/users/me");
+      // Falha transitória de /users/me não pode apagar a sessão nem deslogar.
+      const apiProfile = await withSingleNetworkRetry(() =>
+        api<UserProfile>("/api/v1/users/me", undefined, {
+          preserveSessionOnError: true,
+        })
+      );
       if (apiProfile && (apiProfile.id || apiProfile.email)) {
         const fullProfile: UserProfile = {
           id: apiProfile.id || sessionUser?.id || "user",
@@ -339,6 +349,20 @@ export async function getCurrentUserProfile(): Promise<UserProfile> {
   return fallbackProfile;
 }
 
+let profileInFlight: Promise<UserProfile> | null = null;
+
+/** initAuth e onAuthStateChange(INITIAL_SESSION) compartilham a mesma chamada. */
+export async function getCurrentUserProfile(): Promise<UserProfile> {
+  if (profileInFlight) return profileInFlight;
+
+  profileInFlight = fetchCurrentUserProfile();
+  try {
+    return await profileInFlight;
+  } finally {
+    profileInFlight = null;
+  }
+}
+
 /**
  * Atualiza o perfil do usuário autenticado no Supabase e tenta sincronizar com a API.
  */
@@ -403,7 +427,9 @@ export async function updateUserProfile(
  * Cria uma nova loja / prestador:
  * POST /api/v1/stores
  */
-export async function createStore(storeData: CreateStorePayload | unknown): Promise<unknown> {
+export async function createStore(
+  storeData: CreateStorePayload | Record<string, unknown>
+): Promise<unknown> {
   return await createStoreApi(storeData as CreateStorePayload);
 }
 
@@ -552,6 +578,7 @@ export async function updateUserPassword(
  * Logout no Supabase:
  */
 export async function signOutUser() {
+  await clearServerSession();
   return await supabase.auth.signOut();
 }
 

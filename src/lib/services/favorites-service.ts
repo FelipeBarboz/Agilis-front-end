@@ -1,7 +1,16 @@
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { isDifferentAccount } from "@/lib/auth/auth-fallbacks";
 import { getStoredUser } from "@/lib/auth/token-storage";
-import { getFallbackImagesForCategory } from "@/lib/services/services-service";
+import {
+  clearRemovedFavorites,
+  filterRemovedFavorites,
+  markFavoriteRemoved,
+  readRemovedFavoriteIds,
+  shouldClearRemovedFavoritesOnOwnerChange,
+  shouldKeepFavoriteRemovedOnError,
+  shouldTreatAlreadyFavoriteAsSuccess,
+  unmarkFavoriteRemoved,
+} from "@/lib/favorites/removed-favorites";
 import type {
   FavoriteItemDTO,
   FavoriteCreateResponseDTO,
@@ -19,6 +28,9 @@ let cacheOwnerId: string | null = null;
 function syncCacheOwner(): void {
   const currentUserId = getStoredUser()?.id ?? null;
   if (!isDifferentAccount(cacheOwnerId, currentUserId)) return;
+  if (shouldClearRemovedFavoritesOnOwnerChange(cacheOwnerId, currentUserId)) {
+    clearRemovedFavorites();
+  }
   cacheOwnerId = currentUserId;
   favoritedIds.clear();
   cacheLoaded = false;
@@ -27,6 +39,7 @@ function syncCacheOwner(): void {
 
 /** Descarta os favoritos em memória ao trocar de conta ou fazer logout. */
 export function resetFavoritesCache(): void {
+  clearRemovedFavorites();
   favoritedIds.clear();
   cacheLoaded = false;
   cacheLoadingPromise = null;
@@ -46,7 +59,8 @@ export async function initFavoritesCache(): Promise<void> {
       const data = await api<FavoriteItemDTO[]>("/api/v1/favorites");
       if (isDifferentAccount(requestOwnerId, getStoredUser()?.id ?? null)) return;
       if (Array.isArray(data)) {
-        data.forEach((item) => {
+        const visible = filterRemovedFavorites(data, readRemovedFavoriteIds());
+        visible.forEach((item) => {
           const rawItem = item as unknown as Record<string, unknown>;
           const serviceId =
             (typeof rawItem.serviceId === "string" ? rawItem.serviceId : undefined) ??
@@ -119,13 +133,7 @@ export function normalizeFavoriteItem(item: FavoriteItemDTO): FavoriteService {
 
   const normalizedCategory = (category ?? "limpeza").toLowerCase();
 
-  // Tratamento de imagem com fallback por categoria
-  const categoryFallbacks = getFallbackImagesForCategory(normalizedCategory, serviceId);
-  const fallbackUrl =
-    categoryFallbacks[0]?.url ??
-    "https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=800";
-
-  let imageUrl = fallbackUrl;
+  let imageUrl = "";
   if (item.thumbnailUrl && item.thumbnailUrl.trim().length > 0) {
     imageUrl = item.thumbnailUrl.trim();
   } else if (item.imageUrl && item.imageUrl.trim().length > 0) {
@@ -224,9 +232,10 @@ export async function fetchFavorites(): Promise<FavoriteService[]> {
     return [];
   }
 
-  // Atualiza o cache diretamente a partir da resposta real da API
+  // Atualiza o cache a partir da resposta real, descartando remoções locais pendentes.
   favoritedIds.clear();
-  const validItems = data.filter((item) => {
+  const visible = filterRemovedFavorites(data, readRemovedFavoriteIds());
+  const validItems = visible.filter((item) => {
     const rawItem = item as unknown as Record<string, unknown>;
     const serviceId =
       (typeof rawItem.serviceId === "string" ? rawItem.serviceId : undefined) ??
@@ -262,8 +271,26 @@ export async function addFavorite(
         method: "POST",
       }
     );
+    unmarkFavoriteRemoved(cleanId);
     return result;
   } catch (err) {
+    // O registro pode continuar no banco após o DELETE com 500.
+    if (
+      shouldTreatAlreadyFavoriteAsSuccess(
+        err instanceof ApiError
+          ? { status: err.status, message: err.message }
+          : err
+      )
+    ) {
+      unmarkFavoriteRemoved(cleanId);
+      dispatchFavoritesChanged();
+      return {
+        favoriteId: "",
+        userId: "",
+        serviceId: cleanId,
+        createdAt: new Date().toISOString(),
+      };
+    }
     // Reverte o cache em caso de falha
     favoritedIds.delete(cleanId);
     dispatchFavoritesChanged();
@@ -286,9 +313,14 @@ export async function removeFavorite(serviceId: string): Promise<void> {
     await api<void>(`/api/v1/favorites/${encodeURIComponent(cleanId)}`, {
       method: "DELETE",
     });
+    unmarkFavoriteRemoved(cleanId);
   } catch (err) {
-    // Reverte o cache em caso de falha
-    favoritedIds.add(cleanId);
+    if (shouldKeepFavoriteRemovedOnError(err)) {
+      // Bug conhecido do backend: suprime localmente para o GET não trazer de volta.
+      markFavoriteRemoved(cleanId);
+    } else {
+      favoritedIds.add(cleanId);
+    }
     dispatchFavoritesChanged();
     throw err;
   }

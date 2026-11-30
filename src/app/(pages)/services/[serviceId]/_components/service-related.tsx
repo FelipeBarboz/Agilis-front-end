@@ -2,13 +2,12 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { Star, MapPin, ChevronRight, CalendarClock, Heart, Store, Compass } from "lucide-react";
+import { Star, MapPin, ChevronRight, CalendarClock, Heart, Store, Compass, Image as ImageIcon } from "lucide-react";
 import { type Service } from "@/lib/mocks/services";
 import { useState, useEffect, useMemo, useCallback } from "react";
 import {
   fetchServicesSearch,
   normalizeSearchItemToService,
-  getFallbackImagesForCategory,
 } from "@/lib/services/services-service";
 import {
   addFavorite,
@@ -168,10 +167,10 @@ export function ServiceRelated({
   }, []);
 
   function renderCard(svc: Service, isFromSameStore = false) {
-    const fallback =
-      getFallbackImagesForCategory(svc.category, svc.id)[0]?.url ??
-      "https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=800";
-    const imgUrl = svc.images[0]?.url ?? fallback;
+    const imgUrl =
+      svc.images[0]?.url && svc.images[0].url.trim().length > 0
+        ? svc.images[0].url
+        : "";
     const isLiked = likedIds[svc.id] ?? false;
     const companyInitial = svc.company?.[0] ? svc.company[0].toUpperCase() : "A";
     const displayName = svc.company ?? storeName ?? "Prestador Agilis";
@@ -187,13 +186,19 @@ export function ServiceRelated({
         <div>
           {/* Imagem do Serviço */}
           <div className="relative h-40 w-full overflow-hidden bg-muted">
-            <Image
-              src={imgUrl}
-              alt={svc.title}
-              fill
-              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
-              className="object-cover transition-transform duration-300 group-hover:scale-105"
-            />
+            {imgUrl ? (
+              <Image
+                src={imgUrl}
+                alt={svc.title}
+                fill
+                sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+                className="object-cover transition-transform duration-300 group-hover:scale-105"
+              />
+            ) : (
+              <div className="flex h-full w-full items-center justify-center bg-muted text-muted-foreground/40">
+                <ImageIcon className="size-8" />
+              </div>
+            )}
             <div className="absolute top-2.5 right-2.5 flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-semibold text-white backdrop-blur-md">
               <Star className="size-3 fill-amber-400 text-amber-400" />
               <span>{typeof svc.rating === "number" ? svc.rating.toFixed(1) : "5.0"}</span>
