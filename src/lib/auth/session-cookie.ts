@@ -6,6 +6,16 @@ export interface AuthCookie {
 const DIRECT_COOKIE = "sb-access-token";
 const CHUNKED_SESSION = /^(sb-.+-auth-token)\.(\d+)$/;
 const SESSION_COOKIE = /^sb-.+-auth-token$/;
+const BASE64_PREFIX = "base64-";
+
+function decodeSessionCookieValue(raw: string): string {
+  if (!raw.startsWith(BASE64_PREFIX)) return raw;
+  const encoded = raw.slice(BASE64_PREFIX.length).replace(/-/g, "+").replace(/_/g, "/");
+  const padded = encoded.padEnd(encoded.length + ((4 - (encoded.length % 4)) % 4), "=");
+  const binary = atob(padded);
+  const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
 
 /**
  * Lê o token de sessão dos cookies sem confiar apenas na presença de um cookie.
@@ -45,7 +55,8 @@ export function readSessionToken(cookies: readonly AuthCookie[]): string | null 
   for (const value of values) {
     if (!value) continue;
     try {
-      const parsed = JSON.parse(value) as Record<string, unknown>;
+      const decoded = decodeSessionCookieValue(value);
+      const parsed = JSON.parse(decoded) as Record<string, unknown>;
       if (
         typeof parsed.access_token !== "string" ||
         parsed.access_token.length === 0 ||

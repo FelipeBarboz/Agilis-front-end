@@ -65,3 +65,21 @@ void test("reconstrói cookies em chunks do Supabase", () => {
     true
   );
 });
+
+void test("aceita cookie base64- do @supabase/ssr (único e em chunks)", () => {
+  const json = JSON.stringify({ access_token: "jwt-value", expires_at: future });
+  const encoded = `base64-${Buffer.from(json, "utf-8").toString("base64url")}`;
+  assert.equal(
+    hasUsableSession([cookie("sb-project-auth-token", encoded)]),
+    true
+  );
+
+  const middle = Math.ceil(encoded.length / 2);
+  assert.equal(
+    hasUsableSession([
+      cookie("sb-project-auth-token.1", encoded.slice(middle)),
+      cookie("sb-project-auth-token.0", encoded.slice(0, middle)),
+    ]),
+    true
+  );
+});
