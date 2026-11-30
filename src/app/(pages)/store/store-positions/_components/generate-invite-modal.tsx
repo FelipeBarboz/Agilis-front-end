@@ -158,13 +158,12 @@ export function GenerateInviteModal({
 
   if (!isOpen || !position) return null;
 
+  const appBaseUrl =
+    process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ??
+    (typeof window !== "undefined" ? window.location.origin : "");
+
   const inviteUrl = inviteCode
-    ? inviteUrlWithPosition(
-        typeof window !== "undefined"
-          ? `${window.location.origin}/invite/${inviteCode}`
-          : `https://agilis.com.br/invite/${inviteCode}`,
-        inviteMetadata
-      )
+    ? inviteUrlWithPosition(`${appBaseUrl}/invite/${inviteCode}`, inviteMetadata)
     : "";
 
   const handleCopy = async () => {
