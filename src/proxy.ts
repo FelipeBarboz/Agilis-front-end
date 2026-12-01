@@ -59,12 +59,21 @@ function isAdminRoute(pathname: string): boolean {
   return pathname === "/admin" || pathname.startsWith("/admin/");
 }
 
+const STORE_ONBOARDING_ROUTES = [
+  "/provider/create-store",
+  "/provider/basic-informations",
+  "/provider/enterprise-infos",
+  "/provider/attendance-area",
+  "/provider/store-description",
+  "/provider/enterprise-photos",
+  "/register/provider",
+];
+
 function isProviderOrStoreRoute(pathname: string): boolean {
   if (
-    pathname === "/provider/create-store" ||
-    pathname.startsWith("/provider/create-store/") ||
-    pathname === "/register/provider" ||
-    pathname.startsWith("/register/provider/")
+    STORE_ONBOARDING_ROUTES.some(
+      (route) => pathname === route || pathname.startsWith(`${route}/`)
+    )
   ) {
     return false;
   }

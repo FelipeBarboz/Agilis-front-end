@@ -9,12 +9,14 @@ export function HomeFooterDesktop() {
       <nav className="flex gap-6">
         <Link
           href="/terms"
+          prefetch={false}
           className="text-gray-400 dark:text-zinc-500 transition-colors hover:text-gray-600 dark:hover:text-zinc-300 hover:underline"
         >
           Termos de Uso
         </Link>
         <Link
           href="/privacy"
+          prefetch={false}
           className="text-gray-400 dark:text-zinc-500 transition-colors hover:text-gray-600 dark:hover:text-zinc-300 hover:underline"
         >
           Política de Privacidade
