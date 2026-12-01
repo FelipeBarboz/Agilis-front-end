@@ -9,8 +9,11 @@ interface EmployeeRoleSectionProps {
   employeeName: string;
   selectedRole: string;
   isEditingRole: boolean;
+  isSavingRole?: boolean;
+  isOwner?: boolean;
+  availablePositions?: Position[];
   onToggleEditRole: () => void;
-  onSelectRole: (roleTitle: string) => void;
+  onSelectRole: (position: Position) => void;
   onGenerateLink?: (position: Position) => void;
   selectedPositionObj?: Position;
 }
@@ -19,11 +22,19 @@ export function EmployeeRoleSection({
   employeeName,
   selectedRole,
   isEditingRole,
+  isSavingRole = false,
+  isOwner = false,
+  availablePositions,
   onToggleEditRole,
   onSelectRole,
   onGenerateLink,
   selectedPositionObj,
 }: EmployeeRoleSectionProps) {
+  const positionsToShow =
+    availablePositions && availablePositions.length > 0
+      ? availablePositions
+      : SELECTABLE_ROLES;
+
   return (
     <div className="rounded-2xl border border-border bg-muted/20 p-4 flex flex-col gap-3">
       <div className="flex items-center justify-between">
@@ -31,25 +42,29 @@ export function EmployeeRoleSection({
           <ShieldCheck className="size-4 text-primary" />
           <span>Cargo e Função</span>
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={onToggleEditRole}
-          className="rounded-xl text-xs font-semibold h-8 border-border hover:bg-muted cursor-pointer"
-        >
-          {isEditingRole ? "Fechar Opções" : "Atribuir / Editar Cargo"}
-        </Button>
+        {!isOwner && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={isSavingRole}
+            onClick={onToggleEditRole}
+            className="rounded-xl text-xs font-semibold h-8 border-border hover:bg-muted cursor-pointer"
+          >
+            {isEditingRole ? "Fechar Opções" : "Atribuir / Editar Cargo"}
+          </Button>
+        )}
       </div>
 
-      {isEditingRole ? (
+      {isEditingRole && !isOwner ? (
         <div className="flex flex-col gap-2 pt-2 border-t border-border animate-fade-in">
           <span className="text-xs font-medium text-muted-foreground">
             Selecione o cargo para {employeeName}:
           </span>
           <div className="grid grid-cols-1 gap-2">
-            {SELECTABLE_ROLES.map((pos) => {
-              const isSelected = selectedRole === pos.title;
+            {positionsToShow.map((pos) => {
+              const isSelected =
+                selectedPositionObj?.id === pos.id || selectedRole === pos.title;
               return (
                 <div
                   key={pos.id}
@@ -63,8 +78,9 @@ export function EmployeeRoleSection({
                   {/* Área clicável para selecionar o cargo */}
                   <button
                     type="button"
-                    onClick={() => onSelectRole(pos.title)}
-                    className="flex flex-1 flex-col text-left cursor-pointer min-w-0"
+                    disabled={isSavingRole}
+                    onClick={() => onSelectRole(pos)}
+                    className="flex flex-1 flex-col text-left cursor-pointer min-w-0 disabled:opacity-50"
                   >
                     <span>{pos.title}</span>
                     <span className="text-xs font-normal text-muted-foreground line-clamp-1">

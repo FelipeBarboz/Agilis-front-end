@@ -23,9 +23,11 @@ import { invitePositionDisplay } from "@/lib/services/invite-payload";
 import {
   invitePositionFromSearch,
   readInvitePosition,
+  saveAcceptedStorePosition,
   withInviteMetadata,
   type InvitePositionMetadata,
 } from "@/lib/services/invite-metadata";
+import { updateMemberPosition } from "@/lib/services/store-positions-service";
 
 interface JoinStoreCardProps {
   onStoreJoined?: () => void;
@@ -100,13 +102,39 @@ export function JoinStoreCard({ onStoreJoined }: JoinStoreCardProps) {
 
     try {
       const accepted = await acceptStoreInvite(validatedInvite.code);
+      const targetPositionId =
+        accepted.positionId ??
+        validatedInvite.positionId ??
+        inviteMetadata.positionId;
+
+      if (!accepted.positionId && targetPositionId && accepted.membershipId) {
+        try {
+          await updateMemberPosition(
+            validatedInvite.storeId,
+            accepted.membershipId,
+            targetPositionId
+          );
+        } catch {
+          // Backend pode restringir PATCH de cargo ao proprietário/admin; segue sem bloquear.
+        }
+      }
+
+      const resolvedMeta = withInviteMetadata(accepted, {
+        positionId: targetPositionId,
+        positionTitle:
+          validatedInvite.positionTitle ?? inviteMetadata.positionTitle,
+        positionPermissions:
+          validatedInvite.positionPermissions ??
+          inviteMetadata.positionPermissions,
+      });
+      if (resolvedMeta.positionTitle || resolvedMeta.positionId) {
+        saveAcceptedStorePosition(validatedInvite.storeId, resolvedMeta);
+      }
+
       const fallback = getRoleDefinition(
         accepted.role || validatedInvite.role
       );
-      const position = invitePositionDisplay(
-        withInviteMetadata(accepted, inviteMetadata),
-        fallback
-      );
+      const position = invitePositionDisplay(resolvedMeta, fallback);
 
       setSuccessInfo({
         storeName: validatedInvite.storeName,

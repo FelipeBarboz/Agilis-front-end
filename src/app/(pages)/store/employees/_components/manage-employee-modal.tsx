@@ -7,9 +7,12 @@ import { useState, useEffect } from "react";
 import {
   STORE_ROLES,
   getRoleDefinition,
+  positionFlagsToPermissions,
   type Position,
 } from "@/lib/constants/store-roles";
 import type { MemberRole } from "@/lib/services/store-members-service";
+import { updateMemberPosition } from "@/lib/services/store-positions-service";
+import type { StorePosition } from "@/types/store-position";
 import { DeleteEmployeeConfirm } from "./delete-employee-confirm";
 import { EmployeeRoleSection } from "./employee-role-section";
 import { EmployeePermissionsView } from "./employee-permissions-view";
@@ -18,43 +21,76 @@ import { GenerateInviteModal } from "../../store-positions/_components/generate-
 interface ManageEmployeeModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  storeId?: string;
+  memberId?: string;
+  providerId?: string;
   employeeName: string;
   currentRole?: string;
+  positionId?: string;
   apiRole?: MemberRole;
+  storePositions?: StorePosition[];
   isDeleting?: boolean;
   deleteError?: string | null;
   onDeleteEmployee?: () => Promise<void> | void;
+  onPositionUpdated?: () => Promise<void> | void;
 }
 
 export function ManageEmployeeModal({
   open,
   onOpenChange,
+  storeId,
+  memberId,
+  providerId,
   employeeName,
   currentRole = "Funcionário",
+  positionId,
   apiRole = "EMPLOYEE",
+  storePositions = [],
   isDeleting = false,
   deleteError = null,
   onDeleteEmployee,
+  onPositionUpdated,
 }: ManageEmployeeModalProps) {
   const [selectedRole, setSelectedRole] = useState(currentRole);
+  const [selectedPositionId, setSelectedPositionId] = useState<string | undefined>(positionId);
   const [isEditingRole, setIsEditingRole] = useState(false);
+  const [isSavingRole, setIsSavingRole] = useState(false);
+  const [roleError, setRoleError] = useState<string | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [invitePosition, setInvitePosition] = useState<Position | null>(null);
 
   useEffect(() => {
     if (open) {
       setSelectedRole(currentRole);
+      setSelectedPositionId(positionId);
       setIsEditingRole(false);
+      setRoleError(null);
       setShowDeleteConfirm(false);
     }
-  }, [open, currentRole]);
+  }, [open, currentRole, positionId]);
+
+  const availablePositions: Position[] = storePositions
+    .filter((p) => p.id.toUpperCase() !== "OWNER")
+    .map((p) => ({
+      id: p.id,
+      title: p.title,
+      description: p.description ?? "",
+      employeeCount: p.employeeCount ?? 0,
+      permissions: positionFlagsToPermissions(p),
+    }));
+
+  const matchedCustom = availablePositions.find(
+    (p) =>
+      (selectedPositionId && p.id === selectedPositionId) ||
+      p.title.toLowerCase() === selectedRole.toLowerCase()
+  );
 
   const roleDef =
     STORE_ROLES.find(
       (r) => r.title.toLowerCase() === selectedRole.toLowerCase()
     ) ?? getRoleDefinition(apiRole);
 
-  const selectedPositionObj: Position = {
+  const selectedPositionObj: Position = matchedCustom ?? {
     id: roleDef.id,
     title: roleDef.title,
     description: roleDef.description,
@@ -62,8 +98,36 @@ export function ManageEmployeeModal({
     permissions: roleDef.permissions,
   };
 
-  const rolePermissions = roleDef.permissions;
+  const rolePermissions = selectedPositionObj.permissions;
   const isOwner = apiRole === "OWNER";
+
+  const handleSelectPosition = async (pos: Position) => {
+    setRoleError(null);
+    const isCustom = pos.id !== "ADMIN" && pos.id !== "EMPLOYEE";
+    if (isCustom && storeId && memberId) {
+      setIsSavingRole(true);
+      try {
+        await updateMemberPosition(storeId, memberId, pos.id, providerId);
+        setSelectedRole(pos.title);
+        setSelectedPositionId(pos.id);
+        setIsEditingRole(false);
+        await onPositionUpdated?.();
+      } catch (err) {
+        setRoleError(
+          err instanceof Error
+            ? err.message
+            : "Não foi possível atualizar o cargo."
+        );
+      } finally {
+        setIsSavingRole(false);
+      }
+      return;
+    }
+
+    setSelectedRole(pos.title);
+    setSelectedPositionId(pos.id);
+    setIsEditingRole(false);
+  };
 
   return (
     <>
@@ -141,14 +205,20 @@ export function ManageEmployeeModal({
                       employeeName={employeeName}
                       selectedRole={selectedRole}
                       isEditingRole={isEditingRole}
+                      isSavingRole={isSavingRole}
+                      isOwner={isOwner}
+                      availablePositions={availablePositions}
                       onToggleEditRole={() => setIsEditingRole(!isEditingRole)}
-                      onSelectRole={(title) => {
-                        setSelectedRole(title);
-                        setIsEditingRole(false);
-                      }}
+                      onSelectRole={(pos) => void handleSelectPosition(pos)}
                       onGenerateLink={(pos) => setInvitePosition(pos)}
                       selectedPositionObj={selectedPositionObj}
                     />
+
+                    {roleError && (
+                      <div className="rounded-xl border border-destructive/20 bg-destructive/10 p-3 text-xs text-destructive">
+                        {roleError}
+                      </div>
+                    )}
 
                     {/* Permissões Herdadas do Cargo */}
                     <EmployeePermissionsView
@@ -193,6 +263,7 @@ export function ManageEmployeeModal({
         position={invitePosition}
         isOpen={invitePosition !== null}
         onClose={() => setInvitePosition(null)}
+        storeId={storeId}
       />
     </>
   );

@@ -1,4 +1,4 @@
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import type {
   StorePosition,
   CreateStorePositionPayload,
@@ -135,18 +135,34 @@ export async function deleteStorePosition(
 /**
  * PATCH /api/v1/stores/{storeId}/positions/members/{memberId}
  * Atribui ou atualiza o positionId de um membro / funcionário da loja.
+ * Tenta com memberId (ID do vínculo) e faz fallback para providerId em 400/404.
  */
 export async function updateMemberPosition(
   storeId: string,
   memberId: string,
-  positionId: string
+  positionId: string,
+  providerId?: string
 ): Promise<unknown> {
   const body: UpdateMemberPositionPayload = {
     positionId,
   };
 
+  try {
+    return await api<unknown>(
+      `/api/v1/stores/${encodeURIComponent(storeId)}/positions/members/${encodeURIComponent(memberId)}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      }
+    );
+  } catch (err) {
+    const isRecoverable =
+      err instanceof ApiError && (err.status === 400 || err.status === 404);
+    if (!isRecoverable || !providerId || providerId === memberId) throw err;
+  }
+
   return await api<unknown>(
-    `/api/v1/stores/${encodeURIComponent(storeId)}/positions/members/${encodeURIComponent(memberId)}`,
+    `/api/v1/stores/${encodeURIComponent(storeId)}/positions/members/${encodeURIComponent(providerId)}`,
     {
       method: "PATCH",
       body: JSON.stringify(body),
