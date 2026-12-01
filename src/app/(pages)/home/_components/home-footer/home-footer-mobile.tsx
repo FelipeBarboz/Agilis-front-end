@@ -14,12 +14,14 @@ export function HomeFooterMobile() {
       <nav className="mt-2 flex items-center justify-center gap-8 sm:gap-12">
         <Link
           href="/terms"
+          prefetch={false}
           className="text-[11px] sm:text-xs font-medium text-gray-400 dark:text-zinc-500 transition-colors hover:text-gray-600 dark:hover:text-zinc-300 hover:underline"
         >
           Termos de Uso
         </Link>
         <Link
           href="/privacy"
+          prefetch={false}
           className="text-[11px] sm:text-xs font-medium text-gray-400 dark:text-zinc-500 transition-colors hover:text-gray-600 dark:hover:text-zinc-300 hover:underline"
         >
           Política de Privacidade
