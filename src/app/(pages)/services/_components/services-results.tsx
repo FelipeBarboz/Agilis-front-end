@@ -54,7 +54,7 @@ export function ServicesResults({
               {stores.length} {stores.length === 1 ? "loja" : "lojas"}
             </span>
           </div>
-          <StoresGrid stores={stores} showEmptyState={false} />
+          <StoresGrid stores={stores} showEmptyState={false} initialLimit={3} />
         </section>
       )}
 
