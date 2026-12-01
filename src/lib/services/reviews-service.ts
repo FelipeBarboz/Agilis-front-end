@@ -62,10 +62,13 @@ function formatRelativeDate(isoDate: string): string {
 
 export function normalizeReviewToUi(dto: ReviewDTO, currentUserName?: string): UiReview {
   const authorName = dto.reviewerName?.trim();
+  const fallbackName = currentUserName?.trim();
   const author =
     authorName && authorName.length > 0
       ? authorName
-      : (currentUserName ?? `Cliente ${dto.reviewerId ? dto.reviewerId.slice(0, 4) : "Agilis"}`);
+      : fallbackName && fallbackName.length > 0
+        ? fallbackName
+        : `Cliente ${dto.reviewerId ? dto.reviewerId.slice(0, 4) : "Agilis"}`;
 
   const initials = author
     .split(" ")
@@ -80,7 +83,7 @@ export function normalizeReviewToUi(dto: ReviewDTO, currentUserName?: string): U
     initials,
     rating: typeof dto.rating === "number" ? Math.max(1, Math.min(5, dto.rating)) : 5,
     date: formatRelativeDate(dto.createdAt),
-    comment: dto.comment,
+    comment: dto.comment ?? "",
     likes: 0,
     verified: Boolean(dto.bookingId),
   };
@@ -92,9 +95,16 @@ export function normalizeReviewToUi(dto: ReviewDTO, currentUserName?: string): U
  */
 export async function fetchReviewsByReviewedId(reviewedId: string): Promise<ReviewDTO[]> {
   try {
-    const res = await api<ReviewDTO[]>(`/api/v1/reviews/reviewed/${reviewedId}`);
+    const res = await api<
+      ReviewDTO[] | { content?: ReviewDTO[]; data?: ReviewDTO[]; reviews?: ReviewDTO[] }
+    >(`/api/v1/reviews/reviewed/${encodeURIComponent(reviewedId)}`);
     if (Array.isArray(res)) {
       return res;
+    }
+    if (res && typeof res === "object") {
+      if (Array.isArray(res.content)) return res.content;
+      if (Array.isArray(res.data)) return res.data;
+      if (Array.isArray(res.reviews)) return res.reviews;
     }
     return [];
   } catch (err) {
