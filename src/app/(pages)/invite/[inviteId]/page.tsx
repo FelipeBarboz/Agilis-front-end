@@ -12,9 +12,11 @@ import { invitePositionDisplay } from "@/lib/services/invite-payload";
 import {
   invitePositionFromSearch,
   readInvitePosition,
+  saveAcceptedStorePosition,
   withInviteMetadata,
   type InvitePositionMetadata,
 } from "@/lib/services/invite-metadata";
+import { updateMemberPosition } from "@/lib/services/store-positions-service";
 import { Button } from "@/components/ui/button";
 import {
   ArrowLeft,
@@ -98,7 +100,32 @@ function InvitePageContent() {
     setErrorMessage(null);
 
     try {
-      await acceptStoreInvite(invite.code);
+      const accepted = await acceptStoreInvite(invite.code);
+      const targetPositionId =
+        accepted.positionId ?? invite.positionId ?? inviteMetadata.positionId;
+
+      if (!accepted.positionId && targetPositionId && accepted.membershipId) {
+        try {
+          await updateMemberPosition(
+            invite.storeId,
+            accepted.membershipId,
+            targetPositionId
+          );
+        } catch {
+          // Backend pode restringir PATCH de cargo ao proprietário/admin; segue sem bloquear.
+        }
+      }
+
+      const resolvedMeta = withInviteMetadata(accepted, {
+        positionId: targetPositionId,
+        positionTitle: invite.positionTitle ?? inviteMetadata.positionTitle,
+        positionPermissions:
+          invite.positionPermissions ?? inviteMetadata.positionPermissions,
+      });
+      if (resolvedMeta.positionTitle || resolvedMeta.positionId) {
+        saveAcceptedStorePosition(invite.storeId, resolvedMeta);
+      }
+
       setSubmitted(true);
     } catch (err) {
       const msg =
@@ -152,11 +179,14 @@ function InvitePageContent() {
             <div className="mt-6 flex w-full flex-col gap-2.5">
               <Button
                 type="button"
-                onClick={() =>
+                onClick={() => {
+                  const query = positionDisplay?.title
+                    ? `?positionTitle=${encodeURIComponent(positionDisplay.title)}`
+                    : "";
                   router.push(
-                    `/employee-store/${encodeURIComponent(invite.storeId)}`
-                  )
-                }
+                    `/employee-store/${encodeURIComponent(invite.storeId)}${query}`
+                  );
+                }}
                 className="w-full rounded-2xl py-3 text-sm font-semibold cursor-pointer"
               >
                 Acessar Painel da Loja

@@ -98,6 +98,12 @@ export interface MyStore {
   slug: string;
   profileImgUrl: string;
   role: string;
+  positionId?: string;
+  positionTitle?: string;
+  canManageBookings?: boolean;
+  canAccessChats?: boolean;
+  canManageStoreSettings?: boolean;
+  canViewReports?: boolean;
 }
 
 /**

@@ -16,6 +16,8 @@ export interface StoreInviteDTO {
   storeId: string;
   code: string;
   role: MemberRole;
+  positionId?: string;
+  positionTitle?: string;
   createdBy?: string;
   expiresAt: string;
   maxUses: number;
@@ -38,6 +40,7 @@ export interface CreateStoreInviteResponse {
   code: string;
   invitePath: string;
   role: InviteRole;
+  positionId?: string;
   expiresAt: string;
   maxUses: number;
 }

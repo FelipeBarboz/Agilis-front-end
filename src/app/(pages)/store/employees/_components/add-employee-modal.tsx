@@ -18,6 +18,13 @@ import {
   type InviteRole,
 } from "@/lib/services/store-invites-service";
 import { fetchStorePositions } from "@/lib/services/store-positions-service";
+import { positionFlagsToPermissions } from "@/lib/constants/store-roles";
+import {
+  inviteUrlWithPosition,
+  readInvitePosition,
+  saveInvitePosition,
+  type InvitePositionMetadata,
+} from "@/lib/services/invite-metadata";
 import type { StorePosition } from "@/types/store-position";
 
 // Cargos padrão como fallback caso a loja não tenha cargos customizados
@@ -64,6 +71,9 @@ export function AddEmployeeModal({
   const [positions, setPositions] = useState<StorePosition[]>(DEFAULT_POSITIONS);
   const [selectedPositionId, setSelectedPositionId] = useState<string>("EMPLOYEE");
   const [inviteCode, setInviteCode] = useState("");
+  const [inviteMetadata, setInviteMetadata] = useState<InvitePositionMetadata>(
+    {}
+  );
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingPositions, setIsLoadingPositions] = useState(false);
   const [copiedType, setCopiedType] = useState<"link" | "code" | null>(null);
@@ -106,18 +116,34 @@ export function AddEmployeeModal({
       setErrorMessage(null);
 
       const targetRole = resolveRoleFromPosition(position);
-      const positionId = position.id !== "ADMIN" && position.id !== "EMPLOYEE"
-        ? position.id
-        : undefined;
+      const isCustomPosition =
+        position.id !== "ADMIN" && position.id !== "EMPLOYEE";
+      const positionId = isCustomPosition ? position.id : undefined;
+      const metadata: InvitePositionMetadata = isCustomPosition
+        ? {
+            positionId: position.id,
+            positionTitle: position.title,
+            positionPermissions: positionFlagsToPermissions(position),
+          }
+        : {};
 
       try {
         if (!forceNew) {
           const existing = await getStoreInvites(storeId);
-          // Tenta encontrar convite válido para este cargo específico
-          const valid = existing.find(
-            (inv) => inv.valid && inv.role === targetRole
-          );
+          // Reutiliza apenas convite válido que corresponda exatamente a este cargo
+          const valid = existing.find((inv) => {
+            if (!inv.valid || inv.role !== targetRole) return false;
+            if (!isCustomPosition) {
+              return !inv.positionId && !readInvitePosition(inv.code).positionId;
+            }
+            return (
+              inv.positionId === position.id ||
+              readInvitePosition(inv.code).positionId === position.id
+            );
+          });
           if (valid) {
+            saveInvitePosition(valid.code, metadata);
+            setInviteMetadata(metadata);
             setInviteCode(valid.code);
             return;
           }
@@ -129,6 +155,8 @@ export function AddEmployeeModal({
           expirationDays: 7,
           maxUses: 10,
         });
+        saveInvitePosition(created.code, metadata);
+        setInviteMetadata(metadata);
         setInviteCode(created.code);
       } catch (err) {
         const msg =
@@ -157,7 +185,9 @@ export function AddEmployeeModal({
     process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ??
     (typeof window !== "undefined" ? window.location.origin : "");
 
-  const inviteUrl = inviteCode ? `${appBaseUrl}/invite/${inviteCode}` : "";
+  const inviteUrl = inviteCode
+    ? inviteUrlWithPosition(`${appBaseUrl}/invite/${inviteCode}`, inviteMetadata)
+    : "";
 
   const handleCopy = async (text: string, type: "link" | "code") => {
     if (!text) return;

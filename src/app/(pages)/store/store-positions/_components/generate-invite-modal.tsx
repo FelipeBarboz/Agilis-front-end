@@ -111,11 +111,23 @@ export function GenerateInviteModal({
             getStoreInvites(targetStoreId)
           );
           const validExisting = existing.find(
-            (inv) => inv.valid && inv.role === role
+            (inv) =>
+              inv.valid &&
+              inv.role === role &&
+              (inv.positionId === position.id ||
+                readInvitePosition(inv.code).positionId === position.id)
           );
           if (validExisting) {
+            const cachedMeta = readInvitePosition(validExisting.code);
+            const resolvedMeta: InvitePositionMetadata = {
+              positionId: cachedMeta.positionId ?? position.id,
+              positionTitle: cachedMeta.positionTitle ?? position.title,
+              positionPermissions:
+                cachedMeta.positionPermissions ?? position.permissions,
+            };
+            saveInvitePosition(validExisting.code, resolvedMeta);
             setInviteCode(validExisting.code);
-            setInviteMetadata(readInvitePosition(validExisting.code));
+            setInviteMetadata(resolvedMeta);
             return;
           }
         }

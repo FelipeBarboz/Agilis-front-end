@@ -10,6 +10,7 @@ import {
   Store,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { getRoleDefinition } from "@/lib/constants/store-roles";
 import type { MyStore } from "@/lib/services/stores-service";
 
 interface StoreCardItemProps {
@@ -73,7 +74,7 @@ export function StoreCardItem({
               ) : (
                 <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2.5 py-0.5 text-xs font-semibold text-foreground">
                   <UserCheck className="size-3.5 text-primary" />
-                  {store.role || "Funcionário"}
+                  {store.positionTitle?.trim() || getRoleDefinition(store.role).title}
                 </span>
               )}
 

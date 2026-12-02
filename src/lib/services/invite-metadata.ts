@@ -131,3 +131,46 @@ export function readInvitePosition(
     return emptyMetadata();
   }
 }
+
+const storePositionKey = (storeId: string) => `agilis:store-position:${storeId}`;
+
+export function saveAcceptedStorePosition(
+  storeId: string,
+  metadata: InvitePositionMetadata,
+  storage: WritableStorage | null = defaultStorage()
+): void {
+  if (!storeId || !storage) return;
+  try {
+    storage.setItem(storePositionKey(storeId), JSON.stringify(metadata));
+  } catch {
+    // localStorage pode estar indisponível em modo privado.
+  }
+}
+
+export function readAcceptedStorePosition(
+  storeId: string,
+  storage: ReadableStorage | null = defaultStorage()
+): InvitePositionMetadata {
+  if (!storeId || !storage) return emptyMetadata();
+  try {
+    const raw = storage.getItem(storePositionKey(storeId));
+    if (!raw) return emptyMetadata();
+    const parsed = JSON.parse(raw) as InvitePositionMetadata | null;
+    if (!parsed || typeof parsed !== "object") return emptyMetadata();
+    return {
+      positionId:
+        typeof parsed.positionId === "string" ? parsed.positionId : undefined,
+      positionTitle:
+        typeof parsed.positionTitle === "string"
+          ? parsed.positionTitle
+          : undefined,
+      positionPermissions: Array.isArray(parsed.positionPermissions)
+        ? parsed.positionPermissions.filter(
+            (item): item is string => typeof item === "string"
+          )
+        : undefined,
+    };
+  } catch {
+    return emptyMetadata();
+  }
+}
