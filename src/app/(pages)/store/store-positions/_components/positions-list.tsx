@@ -19,6 +19,16 @@ import {
 import { getMyStores } from "@/lib/services/stores-service";
 import type { StorePosition } from "@/types/store-position";
 
+/** Cargo fixo de Proprietário — sempre exibido no topo, não pode ser editado/excluído */
+const OWNER_POSITION: Position = {
+  id: "OWNER",
+  title: "Proprietário",
+  description:
+    "Dono da loja. Acesso total e irrestrito a todas as funcionalidades. Cargo fixo e não pode ser removido.",
+  employeeCount: 1,
+  permissions: ["manage_appointments", "access_chats", "access_reports", "store_settings"],
+};
+
 function permissionsToFlags(permissions: PermissionId[]) {
   const set = new Set(permissions);
   return {
@@ -218,6 +228,14 @@ export function PositionsList() {
 
       {/* Positions List */}
       <div className="flex flex-col gap-3.5">
+        {/* Cargo fixo de Proprietário — sempre no topo */}
+        <PositionCard
+          position={OWNER_POSITION}
+          onEdit={() => {}}
+          onDelete={() => {}}
+          isOwner
+        />
+
         {isLoading ? (
           <div className="flex items-center justify-center gap-2 rounded-2xl border border-border bg-card p-10 text-sm text-muted-foreground">
             <Loader2 className="size-4 animate-spin text-primary" />

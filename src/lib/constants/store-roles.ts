@@ -97,7 +97,16 @@ export interface StoreAccess {
 
 /** Acesso é derivado da associação da loja, nunca de query string. */
 export function resolveStoreAccess(
-  stores: readonly { storeId: string; role: string }[],
+  stores: readonly {
+    storeId: string;
+    role: string;
+    positionId?: string | null;
+    positionTitle?: string | null;
+    canManageBookings?: boolean;
+    canAccessChats?: boolean;
+    canManageStoreSettings?: boolean;
+    canViewReports?: boolean;
+  }[],
   storeId: string | null | undefined
 ): StoreAccess {
   const found = stores.find((store) => store.storeId === storeId);
@@ -110,10 +119,18 @@ export function resolveStoreAccess(
   }
 
   const role = getRoleDefinition(found.role);
+  const hasFlagPermissions =
+    typeof found.canManageBookings === "boolean" ||
+    typeof found.canAccessChats === "boolean" ||
+    typeof found.canManageStoreSettings === "boolean" ||
+    typeof found.canViewReports === "boolean";
+
   return {
-    isEmployee: role.apiRole === "EMPLOYEE",
-    permissions: role.permissions,
-    positionTitle: role.title,
+    isEmployee: role.apiRole !== "OWNER" && role.apiRole !== "ADMIN",
+    permissions: hasFlagPermissions
+      ? positionFlagsToPermissions(found)
+      : role.permissions,
+    positionTitle: found.positionTitle?.trim() || role.title,
   };
 }
 
@@ -136,6 +153,21 @@ export interface Position {
   permissions: PermissionId[];
 }
 
+/** Converte flags booleanas de StorePosition para PermissionId[] */
+export function positionFlagsToPermissions(pos: {
+  canManageBookings?: boolean;
+  canAccessChats?: boolean;
+  canViewReports?: boolean;
+  canManageStoreSettings?: boolean;
+}): PermissionId[] {
+  const permissions: PermissionId[] = [];
+  if (pos.canManageBookings) permissions.push("manage_appointments");
+  if (pos.canAccessChats) permissions.push("access_chats");
+  if (pos.canViewReports) permissions.push("access_reports");
+  if (pos.canManageStoreSettings) permissions.push("store_settings");
+  return permissions;
+}
+
 /** Modelo de exibição de membro da loja na UI */
 export interface StoreEmployeeItem {
   id: string;
@@ -143,6 +175,7 @@ export interface StoreEmployeeItem {
   name: string;
   email?: string;
   apiRole: "OWNER" | "ADMIN" | "EMPLOYEE";
+  positionId?: string;
   roleLabel: string;
   permissions: PermissionId[];
   avatar?: string;

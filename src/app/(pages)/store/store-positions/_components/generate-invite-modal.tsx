@@ -111,11 +111,23 @@ export function GenerateInviteModal({
             getStoreInvites(targetStoreId)
           );
           const validExisting = existing.find(
-            (inv) => inv.valid && inv.role === role
+            (inv) =>
+              inv.valid &&
+              inv.role === role &&
+              (inv.positionId === position.id ||
+                readInvitePosition(inv.code).positionId === position.id)
           );
           if (validExisting) {
+            const cachedMeta = readInvitePosition(validExisting.code);
+            const resolvedMeta: InvitePositionMetadata = {
+              positionId: cachedMeta.positionId ?? position.id,
+              positionTitle: cachedMeta.positionTitle ?? position.title,
+              positionPermissions:
+                cachedMeta.positionPermissions ?? position.permissions,
+            };
+            saveInvitePosition(validExisting.code, resolvedMeta);
             setInviteCode(validExisting.code);
-            setInviteMetadata(readInvitePosition(validExisting.code));
+            setInviteMetadata(resolvedMeta);
             return;
           }
         }
@@ -158,13 +170,12 @@ export function GenerateInviteModal({
 
   if (!isOpen || !position) return null;
 
+  const appBaseUrl =
+    process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ??
+    (typeof window !== "undefined" ? window.location.origin : "");
+
   const inviteUrl = inviteCode
-    ? inviteUrlWithPosition(
-        typeof window !== "undefined"
-          ? `${window.location.origin}/invite/${inviteCode}`
-          : `https://agilis.com.br/invite/${inviteCode}`,
-        inviteMetadata
-      )
+    ? inviteUrlWithPosition(`${appBaseUrl}/invite/${inviteCode}`, inviteMetadata)
     : "";
 
   const handleCopy = async () => {

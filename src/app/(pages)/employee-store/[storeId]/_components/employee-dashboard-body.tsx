@@ -6,8 +6,13 @@ import { ArrowLeft } from "lucide-react";
 import { useAuth } from "@/lib/auth/auth-context";
 import { getMyStores } from "@/lib/services/stores-service";
 import { getStoreBookingsOverview } from "@/lib/services/bookings-service";
+import { getStoreMembers } from "@/lib/services/store-members-service";
+import { fetchStorePositions } from "@/lib/services/store-positions-service";
+import { getStoreDailySchedule } from "@/lib/services/employee-schedules-service";
+import { readAcceptedStorePosition } from "@/lib/services/invite-metadata";
 import {
   getRoleDefinition,
+  positionFlagsToPermissions,
   type PermissionId,
 } from "@/lib/constants/store-roles";
 import {
@@ -39,6 +44,7 @@ export function EmployeeDashboardBody({ storeId }: EmployeeDashboardBodyProps) {
     "access_chats",
   ]);
   const [isOnShift, setIsOnShift] = useState<boolean>(true);
+  const [shiftLabel, setShiftLabel] = useState<string>("Sem escala hoje");
   const [todayAppointments, setTodayAppointments] = useState<
     StoreAppointment[]
   >([]);
@@ -47,20 +53,92 @@ export function EmployeeDashboardBody({ storeId }: EmployeeDashboardBodyProps) {
     let isMounted = true;
     const todayStr = toDateKey(new Date());
 
+    const cachedPosition = readAcceptedStorePosition(storeId);
+
     void Promise.allSettled([
       getMyStores(),
       getStoreBookingsOverview(storeId, todayStr),
-    ]).then(([storesRes, overviewRes]) => {
+      getStoreMembers(storeId),
+      fetchStorePositions(storeId),
+      getStoreDailySchedule(storeId, todayStr),
+    ]).then(([storesRes, overviewRes, membersRes, positionsRes, dailyRes]) => {
       if (!isMounted) return;
 
-      if (storesRes.status === "fulfilled") {
-        const found = storesRes.value.find((s) => s.storeId === storeId);
-        if (found) {
-          const roleDef = getRoleDefinition(found.role);
-          setPositionTitle(queryPosition ?? roleDef.title);
-          setPermissions(roleDef.permissions);
+      const members =
+        membersRes.status === "fulfilled" ? membersRes.value : [];
+      const positions =
+        positionsRes.status === "fulfilled" ? positionsRes.value : [];
+      const myMember = user?.id
+        ? members.find((m) => m.providerId === user.id || m.id === user.id)
+        : undefined;
+      const customPos = myMember?.positionId
+        ? positions.find((p) => p.id === myMember.positionId)
+        : undefined;
+
+      const dailyEmployees =
+        dailyRes.status === "fulfilled" ? dailyRes.value?.employees ?? [] : [];
+      const myDailySchedule = dailyEmployees.find(
+        (emp) =>
+          emp.isCurrentUser ||
+          (user?.id && emp.employeeId === user.id) ||
+          emp.name.toLowerCase() === employeeDisplayName.toLowerCase()
+      );
+
+      if (myDailySchedule) {
+        if (myDailySchedule.isDayOff) {
+          setIsOnShift(false);
+          setShiftLabel("Folga hoje");
+        } else {
           setIsOnShift(true);
+          const hours =
+            myDailySchedule.formattedHours?.trim() ||
+            (myDailySchedule.startTime && myDailySchedule.endTime
+              ? `${myDailySchedule.startTime.slice(0, 5)} – ${myDailySchedule.endTime.slice(0, 5)}`
+              : "Turno definido");
+          setShiftLabel(hours);
         }
+      }
+
+      const foundStore =
+        storesRes.status === "fulfilled"
+          ? storesRes.value.find((s) => s.storeId === storeId)
+          : undefined;
+
+      if (customPos) {
+        setPositionTitle(customPos.title);
+        setPermissions(positionFlagsToPermissions(customPos));
+      } else if (foundStore?.positionTitle) {
+        setPositionTitle(foundStore.positionTitle);
+        const hasFlagPerms =
+          foundStore.canManageBookings !== undefined ||
+          foundStore.canAccessChats !== undefined ||
+          foundStore.canManageStoreSettings !== undefined ||
+          foundStore.canViewReports !== undefined;
+        setPermissions(
+          hasFlagPerms
+            ? positionFlagsToPermissions(foundStore)
+            : getRoleDefinition(foundStore.role).permissions
+        );
+      } else if (foundStore) {
+        const roleDef = getRoleDefinition(foundStore.role);
+        setPositionTitle(
+          myDailySchedule?.positionTitle?.trim() ||
+            queryPosition ||
+            cachedPosition.positionTitle ||
+            roleDef.title
+        );
+        const cachedPerms = cachedPosition.positionPermissions?.filter(
+          (p): p is PermissionId =>
+            p === "manage_appointments" ||
+            p === "access_chats" ||
+            p === "access_reports" ||
+            p === "store_settings"
+        );
+        setPermissions(
+          cachedPerms && cachedPerms.length > 0
+            ? cachedPerms
+            : roleDef.permissions
+        );
       }
 
       if (overviewRes.status === "fulfilled") {
@@ -80,7 +158,7 @@ export function EmployeeDashboardBody({ storeId }: EmployeeDashboardBodyProps) {
     return () => {
       isMounted = false;
     };
-  }, [storeId, queryPosition, employeeDisplayName]);
+  }, [storeId, queryPosition, employeeDisplayName, user?.id]);
 
   return (
     <div className="relative flex flex-1 flex-col bg-muted pb-20">
@@ -111,6 +189,7 @@ export function EmployeeDashboardBody({ storeId }: EmployeeDashboardBodyProps) {
           employeeName={employeeDisplayName}
           positionTitle={positionTitle}
           isOnShift={isOnShift}
+          shiftLabel={shiftLabel}
         />
 
         {/* 3. Cards de métricas */}

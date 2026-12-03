@@ -190,12 +190,13 @@ function StoreProfileContent() {
   }, [storeIdParam]);
 
   useEffect(() => {
+    if (!activeStoreId) return;
     let isMounted = true;
 
     getMyStores()
       .then((stores) => {
         if (!isMounted) return;
-        const access = resolveStoreAccess(stores, storeIdParam);
+        const access = resolveStoreAccess(stores, activeStoreId);
         setIsEmployee(access.isEmployee);
         setPermissions(access.permissions);
         setPositionTitle(access.positionTitle);
@@ -207,7 +208,7 @@ function StoreProfileContent() {
     return () => {
       isMounted = false;
     };
-  }, [storeIdParam]);
+  }, [activeStoreId]);
 
   const canManageSettings = !isEmployee || permissions.includes("store_settings");
   const canManageAppointments = !isEmployee || permissions.includes("manage_appointments");

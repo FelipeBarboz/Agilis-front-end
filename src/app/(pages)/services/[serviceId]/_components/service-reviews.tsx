@@ -6,7 +6,6 @@ import {
   MessageSquare,
   Send,
   CheckCircle2,
-  ShieldCheck,
   ThumbsUp,
   Plus,
   X,
@@ -30,6 +29,7 @@ interface ServiceReviewsProps {
 
 export function ServiceReviews({
   serviceId,
+  storeId,
   initialRating,
   reviewCount,
 }: ServiceReviewsProps) {
@@ -49,29 +49,36 @@ export function ServiceReviews({
     let isCancelled = false;
     setIsLoading(true);
 
-    fetchReviewsByReviewedId(serviceId)
-      .then((dtos) => {
+    async function loadReviews() {
+      try {
+        let dtos = await fetchReviewsByReviewedId(serviceId);
+        if (
+          dtos.length === 0 &&
+          storeId &&
+          storeId !== serviceId &&
+          !storeId.startsWith("store-super")
+        ) {
+          dtos = await fetchReviewsByReviewedId(storeId);
+        }
+
         if (!isCancelled) {
-          if (Array.isArray(dtos) && dtos.length > 0) {
-            const mapped = dtos.map((dto) => normalizeReviewToUi(dto, authorName));
-            setReviews(mapped);
-          } else {
-            setReviews([]);
-          }
+          setReviews(dtos.map((dto) => normalizeReviewToUi(dto)));
           setIsLoading(false);
         }
-      })
-      .catch(() => {
+      } catch {
         if (!isCancelled) {
           setReviews([]);
           setIsLoading(false);
         }
-      });
+      }
+    }
+
+    void loadReviews();
 
     return () => {
       isCancelled = true;
     };
-  }, [serviceId, authorName]);
+  }, [serviceId, storeId]);
 
   function toggleLike(reviewId: string) {
     setLikedReviews((prev) => ({ ...prev, [reviewId]: !prev[reviewId] }));
@@ -315,12 +322,6 @@ export function ServiceReviews({
                     <div className="flex flex-col">
                       <div className="flex items-center gap-2">
                         <span className="text-sm font-bold text-foreground">{rev.author}</span>
-                        {rev.verified && (
-                          <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
-                            <ShieldCheck className="size-3" />
-                            Cliente Verificado
-                          </span>
-                        )}
                       </div>
                       <span className="text-[11px] text-muted-foreground">{rev.date}</span>
                     </div>

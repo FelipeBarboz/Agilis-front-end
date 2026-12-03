@@ -43,7 +43,7 @@ export function EmployeeShortcuts({ storeId, permissions }: EmployeeShortcutsPro
       icon: <Settings className="size-7" />,
       title: "Configurações da loja",
       description: "Gerenciar as configurações e permissões",
-      href: `/store/store-settings`,
+      href: `/store/store-settings?storeId=${encodeURIComponent(storeId)}`,
       show: canAccessSettings,
     },
   ];

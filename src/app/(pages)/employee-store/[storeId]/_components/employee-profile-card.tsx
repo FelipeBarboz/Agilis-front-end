@@ -4,6 +4,7 @@ interface EmployeeProfileCardProps {
   employeeName: string;
   positionTitle: string;
   isOnShift?: boolean;
+  shiftLabel?: string;
 }
 
 function getInitials(name: string) {
@@ -28,6 +29,7 @@ export function EmployeeProfileCard({
   employeeName,
   positionTitle,
   isOnShift = true,
+  shiftLabel = "Sem escala hoje",
 }: EmployeeProfileCardProps) {
   const now = new Date();
   const { weekday, full } = getPtBRDate(now);
@@ -110,7 +112,7 @@ export function EmployeeProfileCard({
                 </span>
                 <span>
                   Jornada:{" "}
-                  <span className="font-semibold">08:00 – 18:00</span>
+                  <span className="font-semibold">{shiftLabel}</span>
                 </span>
               </div>
             </div>

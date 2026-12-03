@@ -12,12 +12,50 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { SELECTABLE_ROLES } from "@/lib/constants/store-roles";
 import {
   createStoreInvite,
   getStoreInvites,
   type InviteRole,
 } from "@/lib/services/store-invites-service";
+import { fetchStorePositions } from "@/lib/services/store-positions-service";
+import { positionFlagsToPermissions } from "@/lib/constants/store-roles";
+import {
+  inviteUrlWithPosition,
+  readInvitePosition,
+  saveInvitePosition,
+  type InvitePositionMetadata,
+} from "@/lib/services/invite-metadata";
+import type { StorePosition } from "@/types/store-position";
+
+// Cargos padrão como fallback caso a loja não tenha cargos customizados
+const DEFAULT_POSITIONS: StorePosition[] = [
+  {
+    id: "ADMIN",
+    title: "Administrador",
+    description: "Acesso administrativo completo.",
+    canManageBookings: true,
+    canAccessChats: true,
+    canManageStoreSettings: true,
+    canViewReports: true,
+  },
+  {
+    id: "EMPLOYEE",
+    title: "Funcionário",
+    description: "Responsável pela execução dos serviços.",
+    canManageBookings: true,
+    canAccessChats: true,
+    canManageStoreSettings: false,
+    canViewReports: false,
+  },
+];
+
+/** Resolve qual InviteRole enviar ao backend com base nas permissões do cargo */
+function resolveRoleFromPosition(position: StorePosition): InviteRole {
+  if (position.id === "ADMIN") return "ADMIN";
+  if (position.id === "EMPLOYEE") return "EMPLOYEE";
+  // Cargos customizados: ADMIN se tiver acesso a configurações, EMPLOYEE senão
+  return position.canManageStoreSettings ? "ADMIN" : "EMPLOYEE";
+}
 
 interface AddEmployeeModalProps {
   open: boolean;
@@ -30,26 +68,82 @@ export function AddEmployeeModal({
   onOpenChange,
   storeId,
 }: AddEmployeeModalProps) {
-  const [role, setRole] = useState<InviteRole>("EMPLOYEE");
+  const [positions, setPositions] = useState<StorePosition[]>(DEFAULT_POSITIONS);
+  const [selectedPositionId, setSelectedPositionId] = useState<string>("EMPLOYEE");
   const [inviteCode, setInviteCode] = useState("");
+  const [inviteMetadata, setInviteMetadata] = useState<InvitePositionMetadata>(
+    {}
+  );
   const [isLoading, setIsLoading] = useState(false);
+  const [isLoadingPositions, setIsLoadingPositions] = useState(false);
   const [copiedType, setCopiedType] = useState<"link" | "code" | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  // Carrega cargos customizados da loja
+  useEffect(() => {
+    if (!open || !storeId) return;
+
+    setIsLoadingPositions(true);
+    fetchStorePositions(storeId)
+      .then((storePositions) => {
+        // Exclui o cargo de Proprietário — não pode ser convidado, é o criador da loja
+        const invitablePositions = storePositions.filter(
+          (p) => p.id.toUpperCase() !== "OWNER"
+        );
+        if (invitablePositions.length > 0) {
+          setPositions(invitablePositions);
+          setSelectedPositionId(invitablePositions[0]!.id);
+        } else {
+          setPositions(DEFAULT_POSITIONS);
+          setSelectedPositionId("EMPLOYEE");
+        }
+      })
+      .catch(() => {
+        setPositions(DEFAULT_POSITIONS);
+        setSelectedPositionId("EMPLOYEE");
+      })
+      .finally(() => setIsLoadingPositions(false));
+  }, [open, storeId]);
+
+  const selectedPosition =
+    positions.find((p) => p.id === selectedPositionId) ?? positions[0];
+
   const loadOrCreateInvite = useCallback(
-    async (targetRole: InviteRole, forceNew = false) => {
+    async (position: StorePosition, forceNew = false) => {
       if (!storeId) return;
 
       setIsLoading(true);
       setErrorMessage(null);
 
+      const targetRole = resolveRoleFromPosition(position);
+      const isCustomPosition =
+        position.id !== "ADMIN" && position.id !== "EMPLOYEE";
+      const positionId = isCustomPosition ? position.id : undefined;
+      const metadata: InvitePositionMetadata = isCustomPosition
+        ? {
+            positionId: position.id,
+            positionTitle: position.title,
+            positionPermissions: positionFlagsToPermissions(position),
+          }
+        : {};
+
       try {
         if (!forceNew) {
           const existing = await getStoreInvites(storeId);
-          const valid = existing.find(
-            (inv) => inv.valid && inv.role === targetRole
-          );
+          // Reutiliza apenas convite válido que corresponda exatamente a este cargo
+          const valid = existing.find((inv) => {
+            if (!inv.valid || inv.role !== targetRole) return false;
+            if (!isCustomPosition) {
+              return !inv.positionId && !readInvitePosition(inv.code).positionId;
+            }
+            return (
+              inv.positionId === position.id ||
+              readInvitePosition(inv.code).positionId === position.id
+            );
+          });
           if (valid) {
+            saveInvitePosition(valid.code, metadata);
+            setInviteMetadata(metadata);
             setInviteCode(valid.code);
             return;
           }
@@ -57,9 +151,12 @@ export function AddEmployeeModal({
 
         const created = await createStoreInvite(storeId, {
           role: targetRole,
+          positionId,
           expirationDays: 7,
           maxUses: 10,
         });
+        saveInvitePosition(created.code, metadata);
+        setInviteMetadata(metadata);
         setInviteCode(created.code);
       } catch (err) {
         const msg =
@@ -74,19 +171,22 @@ export function AddEmployeeModal({
     [storeId]
   );
 
+  // Gera novo convite ao abrir ou trocar de cargo
   useEffect(() => {
-    if (open && storeId) {
+    if (open && storeId && selectedPosition && !isLoadingPositions) {
       setInviteCode("");
-      void loadOrCreateInvite(role, false);
+      void loadOrCreateInvite(selectedPosition, false);
     }
-  }, [open, storeId, role, loadOrCreateInvite]);
+  }, [open, storeId, selectedPosition, isLoadingPositions, loadOrCreateInvite]);
 
   if (!open) return null;
 
+  const appBaseUrl =
+    process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ??
+    (typeof window !== "undefined" ? window.location.origin : "");
+
   const inviteUrl = inviteCode
-    ? typeof window !== "undefined"
-      ? `${window.location.origin}/invite/${inviteCode}`
-      : `/invite/${inviteCode}`
+    ? inviteUrlWithPosition(`${appBaseUrl}/invite/${inviteCode}`, inviteMetadata)
     : "";
 
   const handleCopy = async (text: string, type: "link" | "code") => {
@@ -98,6 +198,10 @@ export function AddEmployeeModal({
     } catch {
       // Fallback silencioso
     }
+  };
+
+  const handlePositionChange = (positionId: string) => {
+    setSelectedPositionId(positionId);
   };
 
   return (
@@ -140,20 +244,34 @@ export function AddEmployeeModal({
             Cargo do convidado
           </label>
           <div className="relative">
-            <select
-              value={role}
-              onChange={(e) => setRole(e.target.value as InviteRole)}
-              disabled={isLoading}
-              className="w-full appearance-none rounded-xl border border-input bg-background px-4 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all"
-            >
-              {SELECTABLE_ROLES.map((pos) => (
-                <option key={pos.id} value={pos.id}>
-                  {pos.title}
-                </option>
-              ))}
-            </select>
-            <Briefcase className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+            {isLoadingPositions ? (
+              <div className="flex items-center gap-2 rounded-xl border border-input bg-background px-4 py-2.5 text-sm text-muted-foreground">
+                <Loader2 className="size-4 animate-spin text-primary" />
+                <span>Carregando cargos...</span>
+              </div>
+            ) : (
+              <>
+                <select
+                  value={selectedPositionId}
+                  onChange={(e) => handlePositionChange(e.target.value)}
+                  disabled={isLoading}
+                  className="w-full appearance-none rounded-xl border border-input bg-background px-4 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all"
+                >
+                  {positions.map((pos) => (
+                    <option key={pos.id} value={pos.id}>
+                      {pos.title}
+                    </option>
+                  ))}
+                </select>
+                <Briefcase className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+              </>
+            )}
           </div>
+          {selectedPosition?.description && (
+            <p className="text-[11px] text-muted-foreground px-1">
+              {selectedPosition.description}
+            </p>
+          )}
         </div>
 
         {/* Link e Código de Convite */}
@@ -165,8 +283,10 @@ export function AddEmployeeModal({
             </span>
             <button
               type="button"
-              disabled={isLoading}
-              onClick={() => void loadOrCreateInvite(role, true)}
+              disabled={isLoading || isLoadingPositions}
+              onClick={() =>
+                selectedPosition && void loadOrCreateInvite(selectedPosition, true)
+              }
               className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline disabled:opacity-50 cursor-pointer"
             >
               <RefreshCw

@@ -9,8 +9,11 @@ import { EmployeeCard } from "./employee-card";
 import { EmployeesEmptyState } from "./employees-empty-state";
 import {
   getRoleDefinition,
+  positionFlagsToPermissions,
   type StoreEmployeeItem,
 } from "@/lib/constants/store-roles";
+import { fetchStorePositions } from "@/lib/services/store-positions-service";
+import type { StorePosition } from "@/types/store-position";
 import {
   getStoreMembers,
   deleteStoreMember,
@@ -57,14 +60,21 @@ function writeCachedNames(storeId: string, names: Record<string, string>): void 
 
 function mapMemberToEmployeeItem(
   member: StoreMemberDTO,
-  nameById: Record<string, string>
+  nameById: Record<string, string>,
+  positionsById: Record<string, StorePosition>
 ): StoreEmployeeItem {
   const roleDef = getRoleDefinition(member.role);
+  const customPos =
+    member.role !== "OWNER" && member.positionId
+      ? positionsById[member.positionId]
+      : undefined;
+
   const resolvedName =
     member.name?.trim() ??
     nameById[member.providerId] ??
     nameById[member.id] ??
     member.email?.trim() ??
+    customPos?.title ??
     roleDef.title;
 
   return {
@@ -73,8 +83,11 @@ function mapMemberToEmployeeItem(
     name: resolvedName,
     email: member.email,
     apiRole: member.role,
-    roleLabel: roleDef.title,
-    permissions: roleDef.permissions,
+    positionId: member.positionId,
+    roleLabel: customPos ? customPos.title : roleDef.title,
+    permissions: customPos
+      ? positionFlagsToPermissions(customPos)
+      : roleDef.permissions,
     avatar: member.avatarUrl,
   };
 }
@@ -82,6 +95,7 @@ function mapMemberToEmployeeItem(
 export function EmployeesList() {
   const [storeId, setStoreId] = useState<string>("");
   const [employees, setEmployees] = useState<StoreEmployeeItem[]>([]);
+  const [storePositions, setStorePositions] = useState<StorePosition[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -96,9 +110,10 @@ export function EmployeesList() {
     setIsLoading(true);
     setErrorMessage(null);
     try {
-      const [membersRes, meRes, weeklyRes, dailyRes] =
+      const [membersRes, positionsRes, meRes, weeklyRes, dailyRes] =
         await Promise.allSettled([
           getStoreMembers(targetStoreId),
+          fetchStorePositions(targetStoreId),
           api<CurrentUserDTO>("/api/v1/users/me"),
           getStoreWeeklySchedule(targetStoreId),
           getStoreDailySchedule(targetStoreId),
@@ -106,6 +121,14 @@ export function EmployeesList() {
 
       const members =
         membersRes.status === "fulfilled" ? membersRes.value : [];
+      const positions =
+        positionsRes.status === "fulfilled" ? positionsRes.value : [];
+      setStorePositions(positions);
+
+      const positionsById: Record<string, StorePosition> = {};
+      for (const pos of positions) {
+        positionsById[pos.id] = pos;
+      }
 
       const nameById: Record<string, string> = {
         ...readCachedNames(targetStoreId),
@@ -143,7 +166,9 @@ export function EmployeesList() {
       }
 
       writeCachedNames(targetStoreId, nameById);
-      setEmployees(members.map((m) => mapMemberToEmployeeItem(m, nameById)));
+      setEmployees(
+        members.map((m) => mapMemberToEmployeeItem(m, nameById, positionsById))
+      );
     } catch (err) {
       const msg =
         err instanceof Error
@@ -281,12 +306,18 @@ export function EmployeesList() {
       <ManageEmployeeModal
         open={manageModalOpen}
         onOpenChange={setManageModalOpen}
+        storeId={storeId}
+        memberId={selectedEmployee?.id}
+        providerId={selectedEmployee?.providerId}
         employeeName={selectedEmployee?.name ?? ""}
         currentRole={selectedEmployee?.roleLabel}
+        positionId={selectedEmployee?.positionId}
         apiRole={selectedEmployee?.apiRole}
+        storePositions={storePositions}
         isDeleting={isDeleting}
         deleteError={deleteError}
         onDeleteEmployee={handleDeleteEmployee}
+        onPositionUpdated={() => loadMembers(storeId)}
       />
 
       {/* Modal de Convidar Funcionário */}
