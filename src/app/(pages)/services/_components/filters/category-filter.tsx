@@ -20,6 +20,7 @@ import {
   PanelTop,
   Flame,
   Shirt,
+  Flower2,
   ChevronDown,
 } from "lucide-react";
 import { categories } from "@/lib/mocks/services";
@@ -43,6 +44,7 @@ const categoryIcons: Record<string, React.ReactNode> = {
   vidracaria:    <PanelTop size={20} strokeWidth={1.75} />,
   gas:           <Flame size={20} strokeWidth={1.75} />,
   lavanderia:    <Shirt size={20} strokeWidth={1.75} />,
+  estetica:      <Flower2 size={20} strokeWidth={1.75} />,
 };
 
 // Todos + as 5 categorias populares da Home (Tecnologia e TV, Elétrica, Limpeza, Hidráulica, Pintura)
