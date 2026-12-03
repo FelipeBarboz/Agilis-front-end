@@ -18,6 +18,7 @@ export const SERVICE_CATEGORIES = [
   { value: "VIDRACARIA", label: "Vidraçaria" },
   { value: "GAS", label: "Gás" },
   { value: "LAVANDERIA", label: "Lavanderia" },
+  { value: "ESTETICA", label: "Estética" },
 ] as const;
 
 interface ServiceInfoCardProps {

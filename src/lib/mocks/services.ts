@@ -865,6 +865,7 @@ export const categories = [
   { id: "vidracaria", label: "Vidraçaria" },
   { id: "gas", label: "Gás" },
   { id: "lavanderia", label: "Lavanderia" },
+  { id: "estetica", label: "Estética" },
 ] as const;
 export type ServiceFilterType = "most_visited" | "top_rated" | "most_hired";
 
